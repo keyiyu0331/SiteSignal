@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SiteSignal: evaluation plan</title>
+<style>
+@page{size:Letter;margin:0.6in 0.7in}
+body{font:9.8pt/1.38 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#1c2430;margin:0}
+h1{font-size:15pt;margin:0}
+.by{color:#5d6878;margin:1pt 0 8pt;font-size:9pt}
+h2{font-size:10.8pt;margin:10pt 0 3pt;color:#14213a;border-bottom:1px solid #c9d0da;padding-bottom:1pt}
+p{margin:0 0 5pt}
+ul{margin:0 0 5pt;padding-left:14pt}
+li{margin-bottom:2pt}
+table{border-collapse:collapse;width:100%;margin:3pt 0 6pt;font-size:9pt}
+th,td{border:1px solid #c9d0da;padding:3pt 5pt;text-align:left;vertical-align:top}
+th{background:#eef0f3}
+code{font:8.6pt ui-monospace,Menlo,monospace}
+h2,tr{break-inside:avoid;break-after:auto}
+</style>
+</head>
+<body>
+<h1>SiteSignal: evaluation plan</h1>
+<p class="by">Keyi Yu · Track: Data monitoring · Stage 1</p>
+
+<h2>1. Questions the evaluation answers</h2>
+<ul>
+<li><b>Q1 Detection.</b> Does SiteSignal find more of the real issues, with fewer false alarms, than a general-purpose LLM given the same data?</li>
+<li><b>Q2 Trust.</b> Does every finding point to records that exist, and does the same input give the same findings?</li>
+<li><b>Q3 Usefulness.</b> Are the draft queries clear and correct enough to send with little editing?</li>
+<li><b>Q4 Design.</b> How much does each design choice (critic pass, LLM-proposed checks) contribute?</li>
+</ul>
+
+<h2>2. Data and setting</h2>
+<p><b>Setting.</b> Central monitoring happens while a study is running, on data as sites enter it, together with operational records: when data was entered, which queries were raised, and what was changed afterwards. No public dataset of raw in-study data with these records exists. We build the closest public approximation and state the gap that remains.</p>
+<ul>
+<li><b>Clinical data.</b> The public <b>CDISC SDTM/ADaM pilot study</b> (CDISCPILOT01): a Phase 2 trial of a xanomeline patch in Alzheimer's disease with 254 randomized subjects at 17 sites. We use nine SDTM domains (DM, AE, CM, EX, LB, VS, SV, DS, MH) and the study protocol (Appendix 1 of the pilot clinical study report). Both are published by CDISC on GitHub (<code>cdisc-org/sdtm-adam-pilot-project</code>). No private patient data is used.</li>
+<li><b>Rolling snapshots.</b> Each case is the study cut at a date inside the study period (July 2012 to March 2015). Records dated after the cut are removed, events still ongoing have a blank end date, and subjects still on study have no disposition record. The coded term is blanked on a random share of the most recent medication and adverse-event records, because coding lags entry in a live study.</li>
+<li><b>Simulated operational layer.</b> Three synthetic tables keyed to the clinical records: an <b>entry log</b> (entry time of each record), a <b>query log</b> (opened, closed, outcome), and an <b>audit trail</b> (field, old value, new value, time, reason). Normal behaviour for each site is drawn from fixed distributions that are documented in the repository.</li>
+<li><b>Gap that remains.</b> SDTM is produced after mapping and cleaning, so the pilot data lacks the mess of real raw entry beyond what we inject, and the operational layer is simulated by the author. Results on the operational signals (S3–S5) show that the mechanism works on data of this shape. They do not estimate how often such problems occur, or whether the thresholds transfer to a real study.</li>
+</ul>
+
+<h2>3. Ground truth: seeded error injection</h2>
+<p>A script takes a snapshot and a random seed, injects errors, and writes an <b>injection log</b> (error type, subject or site, records changed). The log is the ground truth. Error types follow the categories that central monitoring looks for in practice.</p>
+<table>
+<tr><th style="width:5%">ID</th><th style="width:25%">Error type</th><th>How it is injected</th><th style="width:22%">Expected detector</th></tr>
+<tr><td>R1</td><td>Date logic</td><td>Move an adverse-event or medication end date before its start date</td><td>Standard rule</td></tr>
+<tr><td>R2</td><td>Dosing after discontinuation</td><td>Extend the last exposure end date past the disposition date</td><td>Standard rule</td></tr>
+<tr><td>R3</td><td>Discontinuation without matching event</td><td>For a subject who discontinued due to an adverse event, delete the events near that date</td><td>Standard rule</td></tr>
+<tr><td>R4</td><td>Visit out of window</td><td>Shift a visit date by 5–20 days</td><td>Protocol check</td></tr>
+<tr><td>R5</td><td>Eligibility: age</td><td>Set age below 50</td><td>Protocol check</td></tr>
+<tr><td>R6</td><td>Prohibited medication</td><td>Insert an Alzheimer's drug before enrollment, written as a generic name, a brand name, or a misspelling, with no coded term</td><td>Protocol check + LLM classification</td></tr>
+<tr><td>R7</td><td>Lab abnormality without adverse event</td><td>Raise a liver or kidney value above 3 times the upper limit, with no related event</td><td>Rule + LLM judgment</td></tr>
+<tr><td>R8</td><td>Duplicate record</td><td>Copy an adverse event with small differences (term wording, one day apart)</td><td>Rule + LLM merge</td></tr>
+<tr><td>R9</td><td>Unit mix-up</td><td>Enter a weight in pounds in the kilogram field, or a temperature in °F in the °C field</td><td>Standard rule</td></tr>
+<tr><td>R10</td><td>Malformed or swapped date</td><td>Swap day and month, or write an impossible date (month 13), in a visit or event date</td><td>Standard rule</td></tr>
+<tr><td>R11</td><td>Transposed digits</td><td>Swap two digits of a vital sign or lab value (systolic 123 becomes 213)</td><td>Rule + LLM judgment</td></tr>
+<tr><td>R12</td><td>Missing visit page</td><td>Delete all vital signs or labs for a visit that the visit record says took place</td><td>Standard rule</td></tr>
+<tr><td>S1</td><td>Site: under-reported adverse events</td><td>Delete 50% or 75% of a site's adverse events (the simulation used by Ménard et al. 2019)</td><td>Site statistic</td></tr>
+<tr><td>S2</td><td>Site: fabricated vital signs</td><td>Replace a site's blood-pressure values with low-variance, rounded values</td><td>Site statistic</td></tr>
+<tr><td>S3</td><td>Site: late data entry</td><td>Shift a site's entry delay from a median of a few days to 15–30 days <i>(simulated layer)</i></td><td>Site statistic</td></tr>
+<tr><td>S4</td><td>Site: query burden</td><td>Triple a site's query rate and lengthen its response time <i>(simulated layer)</i></td><td>Site statistic</td></tr>
+<tr><td>S5</td><td>Site: late edits</td><td>Add changes to a site's eligibility and vital-sign values more than 30 days after entry <i>(simulated layer)</i></td><td>Site statistic</td></tr>
+</table>
+<ul>
+<li><b>Hard negatives.</b> Each case also contains patterns that look like errors but are not (a high glucose value in a subject with diabetes in medical history; a blank end date on an event that is ongoing at the cut; a slow first month at a site that has just opened). Flagging one counts as a false alarm. These test the critic pass.</li>
+<li><b>Issues already in the pilot data.</b> Before injection, we run all checks on the untouched data once, review what they raise by hand, and record it. These pre-existing items are excluded from scoring for every system.</li>
+<li><b>Injection fixed first.</b> The injection script and its parameters are committed before the detectors for R9–R12 and S3–S5 are written, so the detectors are not tuned to the generator.</li>
+<li><b>Limitation.</b> Injected errors are synthetic and may be easier to find than real ones. We report results per error type and difficulty level (for R6: generic, brand, misspelled), not only as one total.</li>
+</ul>
+
+<h2>4. Evaluation cases</h2>
+<p><b>48 cases.</b> Each case is one snapshot with its own seed and one of three cut dates (months 12, 18, and 24 of the study): <b>40 cases with errors</b> (12–16 record-level errors across types R1–R12, plus 0–3 site-level signals from S1–S5) and <b>8 clean controls</b> with hard negatives only. This gives about 560 record-level and 60 site-level ground-truth items. Site-level signals are injected only at sites with at least 9 subjects in the snapshot.</p>
+<p><b>Sequence test.</b> 6 of the error cases are also run as three consecutive snapshots with scripted reviewer decisions and site corrections, to test that a rejected finding is not raised again and that a corrected issue closes.</p>
+
+<h2>5. Systems compared</h2>
+<table>
+<tr><th style="width:22%">System</th><th>Configuration</th></tr>
+<tr><td><b>SiteSignal</b></td><td>Full pipeline. LLM steps use Claude Opus 5.5 (Anthropic API, model ID <code>claude-opus-5-5</code>) with adaptive thinking, effort fixed at <code>high</code>, and schema-constrained structured output. This model does not accept a temperature setting, so repeatability is measured (run-to-run agreement), not assumed. No retrieval; the LLM receives only the records behind each candidate. Prompts are versioned in the repository.</td></tr>
+<tr><td><b>Baseline A: LLM alone</b></td><td>The same model given the protocol text and the same data as CSV, with one prompt asking for data-quality issues, site signals, and draft queries in the same output format. Data that exceeds the context window is sent in per-subject batches and the answers are merged.</td></tr>
+<tr><td><b>Baseline B: LLM with code tool</b></td><td>The same model and settings with Anthropic's server-side code-execution tool and the data files, with the same prompt.</td></tr>
+<tr><td><b>Baseline C: engineered LLM agent</b></td><td>Baseline B plus a written monitoring playbook in its instructions: the data dictionary for the clinical and operational tables, the list of error categories to look for, the site-level statistics to compute, and the output format. This is the strongest fair way to use a general-purpose LLM: good context, good tools, no fixed pipeline.</td></tr>
+<tr><td>Reference: rules only</td><td>Step 2 alone, with a hand-written check set. Shows what the LLM steps add.</td></tr>
+</table>
+<p>All systems receive the same snapshot, including the operational tables. Using the same model in all arms isolates the effect of the design from the effect of the model. Baseline C exists so that the comparison is not against a weak setup: it has the same domain knowledge as SiteSignal, and differs only in lacking deterministic detection, the citation check, and human-approved checks. Retrieval (RAG) is not used in any arm, because the protocol fits in context and the data is tabular, so a code tool is the right access method. Fine-tuning is out of scope: there is no labelled training set, and it would hide the effect of the design. Each LLM system runs 3 times per case. An open-source model may be added as a further comparison in Stage 3. Full configuration (model, version, provider, prompts, tools) will be documented for every arm.</p>
+
+<h2>6. Metrics</h2>
+<table>
+<tr><th style="width:8%">For</th><th style="width:26%">Metric</th><th>Definition</th></tr>
+<tr><td>Q1</td><td>Precision, recall, F1</td><td>A finding is correct if it names the right subject (or site) and error type as an entry in the injection log. Reported overall and per error type.</td></tr>
+<tr><td>Q1</td><td>False alarms per 100 subjects</td><td>Findings that match no injected error, measured on the 8 clean controls and on the error cases.</td></tr>
+<tr><td>Q1</td><td>Site-signal detection</td><td>Recall and precision of flagged sites against injected sites; for S1, reported separately at 50% and 75% under-reporting. Clinical signals (S1–S2) and operational signals (S3–S5) are reported separately.</td></tr>
+<tr><td>Q2</td><td>Hallucinated-record rate</td><td>Share of findings that cite a record ID or value not present in the data. Checked automatically for all systems.</td></tr>
+<tr><td>Q2</td><td>Run-to-run agreement</td><td>Jaccard overlap of the finding sets from 3 runs on the same case.</td></tr>
+<tr><td>Q3</td><td>Query quality</td><td>A 4-item rubric scored 0–2 each: names the right records, states the problem correctly, asks for a specific action, is neutral and non-leading. Scored blind to system on a random sample of 60 queries per system by the author and an LLM judge; agreement between the two is reported.</td></tr>
+<tr><td>Q4</td><td>Check coverage</td><td>Share of a hand-written reference list of protocol rules that Step 1 proposes correctly, and the share of proposed checks that are wrong.</td></tr>
+<tr><td>Q2</td><td>Fallback rate</td><td>Share of findings where the citation check failed twice and the rule-written fallback was used; share of critic refutations rejected by the citation check.</td></tr>
+<tr><td>Q2</td><td>Stability across snapshots</td><td>On the sequence test: share of rejected findings raised again on the next snapshot, and share of corrected issues that close.</td></tr>
+<tr><td>—</td><td>Cost and time</td><td>Tokens, cost, and run time per case.</td></tr>
+</table>
+
+<h2>7. Ablations</h2>
+<ul>
+<li><b>Critic pass on vs. off:</b> change in precision and in recall (the cost of wrongly dropped findings).</li>
+<li><b>Citation check on vs. off:</b> hallucinated-record rate reaching the reviewer.</li>
+<li><b>LLM-proposed checks vs. hand-written checks:</b> recall on the protocol-based types R4–R6.</li>
+</ul>
+
+<h2>8. Uncertainty and success criteria</h2>
+<p>Every metric is reported with a <b>95% confidence interval from a bootstrap over cases</b> (2,000 resamples; cases, not findings, are the unit, because findings within a case are not independent). Differences between SiteSignal and each baseline use the paired bootstrap on the same cases. The pre-stated success criteria are:</p>
+<ul>
+<li>F1 higher than Baselines A and B, with the 95% interval of the paired difference above zero, and not lower than Baseline C;</li>
+<li>against Baseline C, a clear advantage on the trust metrics: hallucinated-record rate, run-to-run agreement, and false alarms;</li>
+<li>hallucinated-record rate of 0% in findings shown to the reviewer;</li>
+<li>run-to-run agreement of at least 0.95;</li>
+<li>no more than 1 false alarm per 100 subjects on clean controls;</li>
+<li>no rejected finding raised again in the sequence test.</li>
+</ul>
+<p>Results that miss a criterion will be reported as such, with the error types responsible.</p>
+</body>
+</html>

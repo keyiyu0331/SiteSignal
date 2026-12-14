@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SiteSignal: problem definition</title>
+<style>
+@page{size:Letter;margin:0.38in 0.58in}
+body{font:9pt/1.24 -apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;color:#1c2430;margin:0}
+h1{font-size:15pt;margin:0}
+.by{color:#5d6878;margin:1pt 0 7pt;font-size:9pt}
+h2{font-size:10.2pt;margin:6pt 0 2pt;color:#14213a;border-bottom:1px solid #c9d0da;padding-bottom:1pt}
+p{margin:0 0 4pt}
+ul{margin:0 0 4pt;padding-left:13pt}
+li{margin-bottom:1.5pt}
+table{border-collapse:collapse;width:100%;margin:3pt 0 4pt;font-size:8.6pt}
+th,td{border:1px solid #c9d0da;padding:2pt 5pt;text-align:left;vertical-align:top}
+th{background:#eef0f3}
+.refs{font-size:7.3pt;color:#5d6878;line-height:1.25;margin-top:5pt;border-top:1px solid #c9d0da;padding-top:3pt}
+sup{font-size:6.5pt;line-height:0}
+</style>
+</head>
+<body>
+<h1>SiteSignal: problem definition and design logic</h1>
+<p class="by">Keyi Yu · Track: Data monitoring · Stage 1</p>
+
+<h2>The user and the need</h2>
+<p>The user is a <b>central monitor or clinical data manager</b> at a sponsor or CRO. Their job is to find data problems that threaten subject safety or the reliability of results, and to raise a <b>query</b> (a formal, tracked question to the site about specific data) while the problem can still be fixed. They need a short, ranked list of real issues, each with evidence and a draft query.</p>
+
+<h2>Where the problem comes from, and why it is hard</h2>
+<ul>
+<li><b>The old method is costly and finds little.</b> Checking entries against source records on site takes an estimated 25–40% of trial cost,<sup>1</sup> yet an industry analysis found it corrected only about 1.1% of entered data.<sup>2</sup> ICH E6(R3), adopted in January 2025, asks sponsors to monitor in proportion to risk and to use centralised review to find site-specific issues, including “potentially unreliable data”.<sup>3</sup></li>
+<li><b>Query volume is high and mostly low-value.</b> Across 20 Phase III studies, queries averaged 96,980 per study and only 42% led to a data change; cost estimates run from $28 to $225 per query.<sup>4</sup></li>
+<li><b>The issues that matter are not single-field.</b> They span forms (a subject discontinued “due to an adverse event” with no such event recorded), sit in free text (an uncoded brand name of a prohibited drug), or appear only across sites (one site reports a tenth of its peers' adverse events, or enters data weeks late).</li>
+</ul>
+
+<h2>Where current practice falls short</h2>
+<table>
+<tr><th style="width:24%">Method</th><th>What it does well</th><th>Gap</th></tr>
+<tr><td>Programmed edit checks</td><td>Exact, repeatable</td><td>Written by hand for each study; mostly single-field; cannot read free text</td></tr>
+<tr><td>Manual review of listings</td><td>Human judgment</td><td>Slow, late, and varies by reviewer</td></tr>
+<tr><td>Statistical central monitoring<sup>5,6</sup></td><td>Detects unusual sites</td><td>Gives a score, not an explanation or a query; weak on small sites and single records</td></tr>
+<tr><td>General-purpose LLM, used directly</td><td>Reads free text, writes well</td><td>Accuracy drops as tables grow (GPT-4o sum tasks: 76% at 8K tokens, 33% at 64K<sup>7</sup>); may cite records that do not exist; answers change between runs; no audit trail</td></tr>
+</table>
+<p>No current method combines exact detection, free-text judgment, and an explained, reviewable output. Published LLM evidence here is one vendor-authored preprint.<sup>8</sup></p>
+
+<h2>Design logic: give each kind of work to what does it most reliably</h2>
+<table>
+<tr><th style="width:27%">Step</th><th style="width:13%">Done by</th><th>Why</th></tr>
+<tr><td>1. Propose study checks from the protocol</td><td>LLM, then human</td><td>Removes per-study programming. The human sees rule, quoted protocol text, and logic.</td></tr>
+<tr><td>2. Detect candidates</td><td>Code</td><td>Dates, counts, and site statistics (event rates, entry delay, late edits) have exact answers. Code covers all the data and gives the same result every time.</td></tr>
+<tr><td>3. Judge, explain, draft the query</td><td>LLM</td><td>Classifying free text, merging duplicates, and writing a clear query are language tasks. It sees only the records behind each candidate, so context size is not a limit.</td></tr>
+<tr><td>3b. Citation check</td><td>Code</td><td>Every record the LLM cites must exist with the stated values. If not: one retry of step 3, then a rule-written fallback marked for manual review.</td></tr>
+<tr><td>4. Critic pass</td><td>LLM</td><td>Tries to refute each finding from the subject's other records, to cut false alarms. One pass, no loop: a refutation that fails the citation check keeps the finding. Dropped findings stay visible.</td></tr>
+<tr><td>5. Review and decide</td><td>Human</td><td>A query costs the site time and enters the trial record. Nothing is sent without acceptance.</td></tr>
+</table>
+<p><b>Where the LLM is used, and where it is not.</b> It is used in three places: reading the protocol, judging and explaining candidates, and challenging findings. It never computes a number, never chooses which records to scan, never changes data, and never contacts a site. <b>Human review</b> sits at the two points where an error would be costly: before a check starts running, and before a query is sent. Every step is logged (model, prompt version, inputs, reviewer), so each finding can be traced.</p>
+
+<p><b>Data setting.</b> Monitoring runs on rolling snapshots during the study. No public raw in-study data exists, so we cut the public CDISC pilot study by date, inject raw-style errors, and simulate the operational layer (entry times, query log, audit trail). Results on that layer test the mechanism, not real-world frequency.</p>
+
+<p class="refs">
+1. Hamidi M, et al. <i>J Clin Transl Sci</i> 2024;8:e101. &nbsp;
+2. Sheetz N, et al. <i>Ther Innov Regul Sci</i> 2014;48:671–680. &nbsp;
+3. ICH. Guideline for Good Clinical Practice E6(R3), 2025, section 3.11.4. &nbsp;
+4. Stokman PG, et al. <i>J Soc Clin Data Manag</i> 2021;1(1). &nbsp;
+5. Venet D, et al. <i>Clin Trials</i> 2012;9:705–713. &nbsp;
+6. Ménard T, et al. <i>Drug Saf</i> 2019;42:1045–1053. &nbsp;
+7. Qiu Z, et al. TQA-Bench. arXiv:2411.19504, 2024. &nbsp;
+8. Purri M, et al. arXiv:2508.05519, 2025.
+</p>
+</body>
+</html>

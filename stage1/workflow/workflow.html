@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SiteSignal workflow</title>
+<style>
+:root{--ink:#1c2430;--mute:#5d6878;--line:#c9d0da;--llm:#6a3fb5;--llm-soft:#f1eafb;--code:#0d6b6b;--code-soft:#e2f4f4;--human:#1f5fbf;--human-soft:#e8f0fc;--io:#eef0f3}
+*{box-sizing:border-box}
+body{margin:0;width:1500px;padding:28px 32px;font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:#fff}
+h1{font-size:24px;margin:0 0 2px}
+.sub{color:var(--mute);margin:0 0 14px}
+.legend{display:flex;gap:18px;margin-bottom:16px;font-size:13.5px}
+.key{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1.5px solid}
+.phase{border:1.5px dashed var(--line);border-radius:12px;padding:14px 16px 16px;margin-bottom:16px}
+.phase>h2{font-size:14px;margin:0 0 12px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
+.row{display:flex;align-items:stretch;gap:0}
+.box{flex:1;border:1.5px solid;border-radius:10px;padding:10px 12px;min-width:0}
+.box h3{font-size:15px;margin:0 0 5px}
+.box .who{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
+.box ul{margin:0;padding-left:17px;font-size:13.5px}
+.box p{margin:0;font-size:13.5px}
+.io{background:var(--io);border-color:var(--line)}.io .who{color:var(--mute)}
+.llm{background:var(--llm-soft);border-color:var(--llm)}.llm .who{color:var(--llm)}
+.code{background:var(--code-soft);border-color:var(--code)}.code .who{color:var(--code)}
+.human{background:var(--human-soft);border-color:var(--human)}.human .who{color:var(--human)}
+.arrow{flex:0 0 38px;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mute)}
+.side{display:flex;gap:0;margin-top:8px;font-size:13px;color:var(--mute)}
+.side div{flex:1;padding:0 12px}.side .gap{flex:0 0 38px;padding:0}
+.side b{color:var(--ink)}
+.loop{margin-top:10px;font-size:13.5px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+</style>
+</head>
+<body>
+<h1>SiteSignal workflow: from protocol and trial data to reviewed site queries</h1>
+<p class="sub">Code does everything that has an exact answer. The LLM does language and judgment. A person makes every decision that reaches a site.</p>
+<div class="legend">
+  <span><span class="key" style="background:var(--io);border-color:var(--line)"></span>Input / output</span>
+  <span><span class="key" style="background:var(--llm-soft);border-color:var(--llm)"></span>LLM step</span>
+  <span><span class="key" style="background:var(--code-soft);border-color:var(--code)"></span>Deterministic code (no LLM)</span>
+  <span><span class="key" style="background:var(--human-soft);border-color:var(--human)"></span>Human checkpoint</span>
+</div>
+
+<div class="phase">
+  <h2>A · Study setup (once per study)</h2>
+  <div class="row">
+    <div class="box io"><div class="who">Input</div><h3>Study protocol</h3><p>Eligibility criteria, dosing rules, schedule of visits (PDF)</p></div>
+    <div class="arrow">→</div>
+    <div class="box llm"><div class="who">Step 1 · LLM</div><h3>Propose study-specific checks</h3><ul><li>Reads the protocol</li><li>Writes each check as structured logic</li><li>Quotes the protocol text it came from</li><li>Marks what the protocol leaves unstated</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box human"><div class="who">Human checkpoint 1</div><h3>Approve, edit, or reject each check</h3><p>The data manager sees rule, source quote, and logic side by side. Only approved checks run.</p></div>
+    <div class="arrow">→</div>
+    <div class="box io"><div class="who">Output</div><h3>Approved check set</h3><p>Versioned and stored with who approved it and when</p></div>
+  </div>
+</div>
+
+<div class="phase">
+  <h2>B · Every data refresh (rolling snapshots while the study is running)</h2>
+  <div class="row">
+    <div class="box io"><div class="who">Input</div><h3>Data snapshot</h3><ul><li>Clinical forms: adverse events, medications, dosing, labs, vital signs, visits, disposition</li><li>Operational data: entry times, query log, audit trail</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box code"><div class="who">Step 2 · Code</div><h3>Detect candidates</h3><ul><li>Approved study checks</li><li>Standard cross-form checks</li><li>Site-level statistics (event rates, variance, digit preference, entry delay, query rate, late edits)</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box llm"><div class="who">Step 3 · LLM</div><h3>Judge, explain, draft</h3><ul><li>Classifies free text (drug names, indications, event terms)</li><li>Merges duplicates, ranks by risk</li><li>Explains each finding, citing record IDs</li><li>Drafts the site query</li></ul></div>
+    <div class="arrow">→</div>
+    <div class="box code"><div class="who">Step 3b · Code</div><h3>Citation check</h3><p>Every cited record must exist in the data with the stated values. If not: one retry of Step 3, then a rule-written fallback marked for manual review.</p></div>
+    <div class="arrow">→</div>
+    <div class="box llm"><div class="who">Step 4 · LLM</div><h3>Critic pass</h3><p>Tries to refute each finding from the subject's other records. Drops or downgrades what it can explain. One pass; a refutation that cannot be verified keeps the finding.</p></div>
+    <div class="arrow">→</div>
+    <div class="box human"><div class="who">Human checkpoint 2</div><h3>Review queue</h3><p>The reviewer accepts, edits, or rejects each finding and its draft query. Dropped findings stay visible and can be restored.</p></div>
+    <div class="arrow">→</div>
+    <div class="box io"><div class="who">Output</div><h3>Results</h3><ul><li>Queries to sites (accepted only)</li><li>Site risk summary</li><li>Audit log of every step</li></ul></div>
+  </div>
+  <div class="loop"><b style="color:var(--ink)">Feedback:</b> a rejection is stored with its reason, so the same pattern is not raised again for that subject on the next refresh. The LLM never computes a number, never changes data, and never contacts a site.<br><b style="color:var(--ink)">Data in this project:</b> the public CDISC pilot study cut by date, with injected raw-style errors. Its operational data is simulated, because no public dataset includes it.</div>
+</div>
+</body>
+</html>

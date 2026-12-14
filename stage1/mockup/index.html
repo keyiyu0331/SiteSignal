@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiteSignal mockup</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#5d6878;--line:#dde2e9;--brand:#1f5fbf;--brand-soft:#e8f0fc;
+--high:#b3261e;--high-soft:#fdeceb;--med:#9a5b00;--med-soft:#fff3dc;--low:#3d6b2f;--low-soft:#e9f4e4;--llm:#6a3fb5;--llm-soft:#f1eafb;--code:#0d6b6b;--code-soft:#e2f4f4}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#14213a;color:#fff;padding:10px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header .logo{font-weight:700;font-size:17px;letter-spacing:.2px}
+header .study{font-size:13px;opacity:.85}
+header .demo{margin-left:auto;font-size:12px;background:#ffffff22;padding:3px 10px;border-radius:10px}
+nav{background:#fff;border-bottom:1px solid var(--line);padding:0 24px;display:flex;gap:4px}
+nav button{border:0;background:none;padding:12px 14px;font:inherit;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:var(--brand);border-bottom-color:var(--brand);font-weight:600}
+nav .step{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--line);color:var(--ink);font-size:12px;margin-right:6px}
+nav button.on .step{background:var(--brand);color:#fff}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 60px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15px;margin:0 0 8px}
+p.sub{color:var(--mute);margin:0 0 16px;max-width:820px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;text-align:left;color:var(--mute);font-weight:600;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tr.click{cursor:pointer}
+tr.click:hover{background:#f3f6fb}
+.tag{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.t-high{background:var(--high-soft);color:var(--high)}.t-med{background:var(--med-soft);color:var(--med)}.t-low{background:var(--low-soft);color:var(--low)}
+.t-llm{background:var(--llm-soft);color:var(--llm)}.t-code{background:var(--code-soft);color:var(--code)}.t-human{background:var(--brand-soft);color:var(--brand)}
+.t-plain{background:#eef0f3;color:var(--mute)}
+code,.mono{font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+td.mono:first-child,h1 .mono{white-space:nowrap}
+code{background:#f0f2f5;padding:1px 5px;border-radius:4px}
+button.btn{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer}
+button.btn:hover{background:#f3f6fb}
+button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+button.primary:hover{background:#184d9c}
+button.danger{color:var(--high);border-color:#e6b7b4}
+button.sm{padding:3px 9px;font-size:12.5px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.tile b{display:block;font-size:24px}.tile span{font-size:12.5px;color:var(--mute)}
+.filters{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.filters select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.grid2{display:grid;grid-template-columns:1.55fr 1fr;gap:16px}
+.quote{border-left:3px solid var(--line);padding:2px 0 2px 10px;color:var(--mute);font-size:13px;margin-top:4px}
+textarea{width:100%;min-height:190px;font:inherit;padding:10px;border:1px solid var(--line);border-radius:6px;resize:vertical}
+.note{font-size:12.5px;color:var(--mute)}
+.ok{color:var(--low);font-weight:600}.warn{color:var(--med);font-weight:600}
+.bar{height:14px;border-radius:3px;background:#9fb4d3;display:inline-block;vertical-align:middle}
+.bar.flag{background:var(--high)}
+.hist{display:flex;align-items:flex-end;gap:5px;height:110px;margin-top:8px}
+.hist div{flex:1;background:#9fb4d3;border-radius:3px 3px 0 0;position:relative}
+.hist div.flag{background:var(--high)}
+.hist div span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:11px;color:var(--mute)}
+.legend{font-size:12px;color:var(--mute);margin-top:26px}
+.pipeline{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.banner{background:var(--brand-soft);border:1px solid #c5d8f6;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px}
+.hide{display:none}
+.back{color:var(--brand);cursor:pointer;font-size:13px;display:inline-block;margin-bottom:10px}
+.audit li{margin-bottom:4px}
+ul{margin:6px 0;padding-left:20px}
+.dropped td{color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">SiteSignal</span>
+  <span class="study">Study CDISCPILOT01 · Xanomeline patch in Alzheimer's disease · 17 sites · 254 subjects</span>
+  <span class="demo">Mockup · public CDISC pilot data cut at 20 Oct 2014 · illustrative injected errors · simulated operational data</span>
+</header>
+<nav id="nav"></nav>
+<main id="main"></main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const tag = (cls, text) => `<span class="tag ${cls}">${text}</span>`;
+const SEV = { High: "t-high", Medium: "t-med", Low: "t-low" };
+const SRC = { rule: tag("t-code", "Rule (code)"), stat: tag("t-code", "Statistic (code)"), llm: tag("t-llm", "LLM judgment") };
+
+/* ---------- Screen 1 data: checks the LLM proposed from the protocol ---------- */
+const checks = [
+  { id: "P-01", rule: "Subject is at least 50 years old at screening", src: "Protocol 3.4.2.1, inclusion [1]", quote: "Males and postmenopausal females at least 50 years of age.", logic: "DM.AGE >= 50", status: "approved" },
+  { id: "P-02", rule: "MMSE score at Visit 1 is between 10 and 23", src: "Protocol 3.4.2.1, inclusion [3]", quote: "MMSE score of 10 to 23.", logic: "QS[MMSE total, VISIT 1] between 10 and 23", status: "approved" },
+  { id: "P-03", rule: "No approved Alzheimer's medication in the 30 days before enrolment", src: "Protocol 3.4.2.2, exclusion [10]", quote: "Use of any investigational agent or approved Alzheimer's therapeutic medication within 30 days prior to enrollment into the study.", logic: "CM where drug_class(CMTRT) = 'Alzheimer therapy' and CMSTDTC..CMENDTC overlaps [RFSTDTC - 30d, RFSTDTC]", note: "Drug class comes from free text, so the LLM classifies each medication name at run time.", status: "approved" },
+  { id: "P-04", rule: "Visits happen in the scheduled week (2, 4, 6, 8, 12, 16, 20, 24, 26)", src: "Protocol Attachment LZZT.1, Schedule of Events", quote: "VISIT 1 2 3 4 5 7 8 … WEEK -2 -.3 0 2 4 6 8 …", logic: "abs(SV.SVSTDTC - (RFSTDTC + 7 × week)) <= 3 days", note: "The protocol does not state a tolerance. Proposed ±3 days. Please confirm or edit.", status: "needs" },
+  { id: "P-05", rule: "No dosing recorded after the subject left the study", src: "Protocol 3.4 (treatment period), derived", quote: "Subjects applied 2 patches daily and were followed for a total of 26 weeks.", logic: "max(EX.EXENDTC) <= DS.DSSTDTC [disposition event]", status: "approved" },
+  { id: "P-06", rule: "Heart rate at screening is above 50 beats per minute", src: "Protocol 3.4.2.2, exclusion [16b]", quote: "Evidence from ECG recording at screening of … Bradycardia ≤50 beats per minute", logic: "VS[PULSE, SCREENING] > 50", note: "The protocol refers to the ECG; vital-sign pulse is a proxy. Reject if ECG data will be loaded.", status: "proposed" },
+];
+
+/* ---------- Screen 2/3 data: findings ---------- */
+const findings = [
+  { id: "F-001", sev: "High", type: "Eligibility", who: "01-709-1088", site: "709", src: "llm", check: "P-03",
+    sum: "Alzheimer's medication (ARICEPT) started 12 days before randomization",
+    why: "The medication record names ARICEPT, a brand of donepezil, which is an approved Alzheimer's therapy. The record has not been coded yet, so a rule on the coded drug class cannot catch it. It started 12 days before the subject was randomized and has no end date. Protocol exclusion [10] bars approved Alzheimer's medication in the 30 days before enrolment.",
+    ev: [["CM", "CMSEQ 3", "CMTRT = ARICEPT 10MG · CMDECOD = (not yet coded) · CMSTDTC = 2013-08-02 · CMENDTC = (blank)"], ["DM", "—", "RFSTDTC = 2013-08-14 (randomization)"], ["Protocol", "3.4.2.2 [10]", "“approved Alzheimer's therapeutic medication within 30 days prior to enrollment”"]],
+    critic: "Tried to explain it away: checked whether a stop date before the 30-day window exists in any other CM record, and whether ARICEPT could be a different product. No such record; the brand maps to donepezil. Finding stands.", verdict: "Kept",
+    query: "Site 709, subject 01-709-1088: the Concomitant Medications form lists ARICEPT starting 02 Aug 2013 with no stop date. The subject was randomized on 14 Aug 2013. Please confirm the start and stop dates of ARICEPT. If the subject was taking it within 30 days before randomization, please record a protocol deviation (exclusion criterion 10)." },
+  { id: "F-002", sev: "High", type: "Dosing after discontinuation", who: "01-704-1266", site: "704", src: "rule", check: "P-05",
+    sum: "Study drug recorded for 12 days after the subject discontinued",
+    why: "The disposition record shows the subject discontinued on 2013-11-03 because of an adverse event. The exposure record runs to 2013-11-15, which is 12 days later.",
+    ev: [["DS", "DSSEQ 2", "DSDECOD = ADVERSE EVENT · DSSTDTC = 2013-11-03"], ["EX", "EXSEQ 3", "EXTRT = XANOMELINE · EXSTDTC = 2013-10-06 · EXENDTC = 2013-11-15"]],
+    critic: "Checked for a later disposition record or a re-start of treatment. None found. Finding stands.", verdict: "Kept",
+    query: "Site 704, subject 01-704-1266: the subject discontinued on 03 Nov 2013, but the last dose is recorded as 15 Nov 2013. Please confirm the date of last dose and the date of discontinuation, and correct whichever is wrong." },
+  { id: "F-003", sev: "High", type: "Site signal: low adverse-event rate", who: "Site 713 (9 subjects)", site: "713", src: "stat", check: "S-02",
+    sum: "0.4 adverse events per subject; the median at other sites is 4.3",
+    why: "Site 713 reported 4 adverse events across 9 subjects (0.4 per subject). The other sites with at least 5 subjects range from 1.7 to 8.3 (median 4.3). Application-site reactions are the most common event at other sites, and none are recorded here. This pattern is consistent with under-reporting.",
+    ev: [["AE", "site 713", "4 records across 9 subjects; 0 with AEBODSYS = GENERAL DISORDERS AND ADMINISTRATION SITE CONDITIONS"], ["AE", "all other sites", "median 4.3 per subject (range 1.7–8.3, sites with ≥5 subjects)"], ["Statistic", "S-02", "Poisson rate vs. pooled peers, adjusted for days on study: p < 0.001"]],
+    critic: "Checked whether shorter time on study or more placebo subjects could explain it. Mean days on study is close to peers (148 vs. 139), and the treatment split is 3/3/3. Finding stands.", verdict: "Kept",
+    query: "Site 713: the number of adverse events reported at your site is well below other sites in this study (4 events in 9 subjects). Please review source records for all 9 subjects, in particular skin reactions at the patch site, and confirm that all adverse events have been entered." },
+  { id: "F-004", sev: "Medium", type: "Site signal: uniform vital signs", who: "Site 716 (24 subjects)", site: "716", src: "stat", check: "S-04",
+    sum: "Systolic blood pressure varies far less than at peer sites; 71% of readings end in 0",
+    why: "The standard deviation of systolic blood pressure at site 716 is 4.1 mmHg, against 13 to 19 at peer sites. 71% of readings end in the digit 0 (about 10–20% is typical). Possible causes range from rounding habits to values not being measured at each visit.",
+    ev: [["VS", "site 716", "VSTESTCD = SYSBP · n = 768 · SD = 4.1 · last digit 0 in 71%"], ["VS", "peer sites", "SD 13.2–19.4 · last digit 0 in 11–22%"], ["Statistic", "S-04", "Variance ratio and last-digit chi-square, both p < 0.001"]],
+    critic: "Checked whether the site uses a different device or position (standing vs. supine) that could reduce spread. Position mix matches peers. Rounding alone would explain the digit pattern but not the low spread. Finding stands, severity kept at Medium.", verdict: "Kept",
+    query: "Site 716: blood pressure readings at your site show unusually little variation and most end in 0. Please describe how blood pressure is measured and recorded (device, rounding), and confirm that readings were taken at each visit." },
+  { id: "F-013", sev: "Medium", type: "Site signal: late data entry", who: "Site 704 (25 subjects)", site: "704", src: "stat", check: "S-06",
+    sum: "Median 21 days from visit to data entry; the median at other sites is 4",
+    why: "Site 704 enters data a median of 21 days after the visit, and 38% of its records were entered more than 30 days late. Other scored sites range from 1 to 6 days. Late entry means safety data reaches reviewers late and is more likely to contain recall errors. The site also has the highest query rate in the study (11.8 per subject; median 5.5).",
+    ev: [["Entry log", "site 704", "3,412 records · median delay 21 days · 38% entered more than 30 days after the visit"], ["Entry log", "peer sites", "median delay 1–6 days"], ["Query log", "site 704", "11.8 queries per subject · peer median 5.5"], ["Statistic", "S-06", "Site median vs. distribution of peer medians: p < 0.001"]],
+    critic: "Checked whether a few backlog days explain it: 3 batch-entry days account for 20% of the late records, and the rest are spread over the whole period. Checked whether the site opened recently: it has enrolled since the first quarter of the study. Finding stands.", verdict: "Kept",
+    query: "Site 704: data at your site is entered a median of 21 days after the visit, much later than at other sites in this study, and more than a third of records are entered over 30 days late. Please describe the cause of the delay and when you expect entry to be up to date." },
+  { id: "F-014", sev: "Medium", type: "Unit error", who: "01-703-1175", site: "703", src: "rule", check: "L-09",
+    sum: "Weight recorded as 172 kg at Week 8; 78 kg at the visits before and after",
+    why: "Weight at Week 8 is 172 kg, against 78.0 kg at Week 6 and 77.6 kg at Week 12. 172 pounds is 78.0 kg, so the value was most likely entered in pounds in the kilogram field.",
+    ev: [["VS", "VSSEQ 88", "VSTESTCD = WEIGHT · VISIT = WEEK 8 · VSSTRESN = 172 · VSSTRESU = kg"], ["VS", "VSSEQ 71", "VSTESTCD = WEIGHT · VISIT = WEEK 6 · VSSTRESN = 78.0 · VSSTRESU = kg"], ["VS", "VSSEQ 104", "VSTESTCD = WEIGHT · VISIT = WEEK 12 · VSSTRESN = 77.6 · VSSTRESU = kg"]],
+    critic: "Looked for an adverse event or note that could explain a real change in weight. None, and a gain of 94 kg in two weeks is not plausible. Finding stands.", verdict: "Kept",
+    query: "Site 703, subject 01-703-1175: weight at Week 8 is recorded as 172 kg, against 78.0 kg at Week 6 and 77.6 kg at Week 12. Please check the source record and correct the value or the unit." },
+  { id: "F-005", sev: "Medium", type: "Discontinuation without matching event", who: "01-701-1148", site: "701", src: "rule", check: "L-03",
+    sum: "Discontinued because of an adverse event, but no adverse event is recorded near that date",
+    why: "The disposition record gives ADVERSE EVENT as the reason for discontinuation on 2013-05-29. The subject has 3 adverse-event records, and all of them ended at least four weeks earlier. The event that led to discontinuation appears to be missing.",
+    ev: [["DS", "DSSEQ 2", "DSDECOD = ADVERSE EVENT · DSSTDTC = 2013-05-29"], ["AE", "AESEQ 1–3", "latest AEENDTC = 2013-04-30 · none ongoing (all AEOUT = RECOVERED/RESOLVED)"]],
+    critic: "Looked for an event that starts shortly after the discontinuation date or has a blank end date. None. Finding stands.", verdict: "Kept",
+    query: "Site 701, subject 01-701-1148: the subject discontinued on 29 May 2013 because of an adverse event, but no adverse event is recorded as ongoing at that time. Please enter the adverse event that led to discontinuation, or correct the reason for discontinuation." },
+  { id: "F-006", sev: "Medium", type: "Lab abnormality without adverse event", who: "01-710-1083", site: "710", src: "llm", check: "L-07",
+    sum: "ALT at 4.2 times the upper limit at Week 12; no related adverse event",
+    why: "Alanine aminotransferase was 168 U/L at Week 12 (upper limit 40), up from 31 at baseline. No adverse event in the hepatic or investigations categories is recorded within 14 days. A rise of this size is normally assessed and reported.",
+    ev: [["LB", "LBSEQ 212", "LBTESTCD = ALT · VISIT = WEEK 12 · LBSTRESN = 168 · LBSTNRHI = 40 · LBNRIND = HIGH"], ["LB", "LBSEQ 41", "LBTESTCD = ALT · VISIT = BASELINE · LBSTRESN = 31"], ["AE", "all 6 records", "no hepatic or investigation term within ±14 days of 2013-09-18"]],
+    critic: "Checked the Week 16 value: 44 U/L, close to normal. The rise was transient, but it was still above 3 times the limit and unreported. Finding stands.", verdict: "Kept",
+    query: "Site 710, subject 01-710-1083: ALT was 168 U/L at Week 12 (upper limit 40). No adverse event is recorded for this result. Please confirm whether the investigator assessed it as clinically significant and, if so, enter the adverse event." },
+  { id: "F-007", sev: "Medium", type: "Date logic", who: "01-705-1186", site: "705", src: "rule", check: "L-01",
+    sum: "Adverse event ends 9 days before it starts",
+    why: "The end date of the event is earlier than its start date. The day and month look swapped.",
+    ev: [["AE", "AESEQ 2", "AETERM = DIZZINESS · AESTDTC = 2014-03-12 · AEENDTC = 2014-03-03"]],
+    critic: "No alternative reading makes these dates consistent. Finding stands.", verdict: "Kept",
+    query: "Site 705, subject 01-705-1186: the adverse event “dizziness” has a start date of 12 Mar 2014 and an end date of 03 Mar 2014. Please correct the dates." },
+  { id: "F-008", sev: "Low", type: "Visit out of window", who: "01-708-1296", site: "708", src: "rule", check: "P-04",
+    sum: "Week 8 visit took place 11 days late",
+    why: "Week 8 was due on 2013-12-04 and took place on 2013-12-15. The approved tolerance is ±3 days.",
+    ev: [["SV", "VISITNUM 8", "VISIT = WEEK 8 · SVSTDTC = 2013-12-15"], ["DM", "—", "RFSTDTC = 2013-10-09 → Week 8 due 2013-12-04"]],
+    critic: "Checked for an unscheduled visit inside the window. None. Finding stands.", verdict: "Kept",
+    query: "Site 708, subject 01-708-1296: the Week 8 visit took place on 15 Dec 2013, 11 days after the scheduled date. Please confirm the visit date and, if correct, record the reason for the delay." },
+];
+const dropped = [
+  { id: "F-009", type: "Eligibility", who: "01-718-1101", sum: "Alzheimer's medication (GALANTAMINE) with a start date of “2009” and no clear stop before enrolment", reason: "A second record for the same drug has CMENDTC = 2011-06, which is more than 30 days before randomization. The partial start date caused the candidate; the stop date settles it." },
+  { id: "F-010", type: "Lab abnormality without adverse event", who: "01-703-1042", sum: "Glucose 2.1 times the upper limit at Week 4", reason: "Medical history lists type 2 diabetes and the baseline value was equally high. Not a new abnormality." },
+  { id: "F-011", type: "Duplicate record", who: "01-716-1030", sum: "Two HEADACHE events with the same start date", reason: "Different severity and end dates; these are two separate entries for a worsening event, which follows the data-entry guidelines." },
+  { id: "F-012", type: "Site signal: low adverse-event rate", who: "Site 702 (1 subject)", sum: "0 adverse events per subject", reason: "Only one subject. Too few to compare with other sites." },
+];
+const status = {}; // finding id -> "Accepted" | "Rejected"
+
+/* ---------- Screen 4 data: sites (subject counts are the real pilot counts) ---------- */
+const sites = [["701",41,5.8,3,6.1,2.4],["703",18,3.4,4,5.2,3.1],["704",25,4.0,21,11.8,3.6,"Late data entry","F-013"],["705",16,1.7,5,4.9,2.8],["708",25,4.1,2,5.5,2.2],["709",21,5.8,4,6.4,3.0],["710",31,4.5,3,5.8,2.6],["713",9,0.4,6,2.1,1.9,"Low adverse-event rate","F-003"],["716",24,3.6,1,3.0,1.2,"Uniform vital signs","F-004"],["718",13,7.0,5,6.6,3.3],["702",1,10.0],["706",3,7.0],["707",2,4.0],["711",4,7.0],["714",6,6.7,3,5.0,2.7],["715",8,1.9,4,4.6,2.5],["717",7,8.3,4,6.9,3.4]];
+
+/* ---------- Navigation ---------- */
+const tabs = [["setup", "Study setup"], ["findings", "Findings"], ["sites", "Sites"]];
+let view = "setup", current = null;
+function go(v, id) { view = v; current = id || null; render(); window.scrollTo(0, 0); }
+function renderNav() {
+  const active = view === "detail" ? "findings" : view;
+  $("#nav").innerHTML = tabs.map(([k, label], i) => `<button class="${k === active ? "on" : ""}" onclick="go('${k}')"><span class="step">${i + 1}</span>${label}</button>`).join("");
+}
+
+/* ---------- Screen 1: setup ---------- */
+function checkStatus(c) {
+  if (c.status === "approved") return `<span class="ok">Approved</span> <button class="btn sm" onclick="setCheck('${c.id}','proposed')">Undo</button>`;
+  if (c.status === "rejected") return `<span class="note">Rejected</span> <button class="btn sm" onclick="setCheck('${c.id}','proposed')">Undo</button>`;
+  return `${c.status === "needs" ? '<div class="warn">Needs your input</div>' : ""}<button class="btn sm primary" onclick="setCheck('${c.id}','approved')">Approve</button> <button class="btn sm">Edit</button> <button class="btn sm danger" onclick="setCheck('${c.id}','rejected')">Reject</button>`;
+}
+function setCheck(id, s) { checks.find((c) => c.id === id).status = s; render(); }
+function renderSetup() {
+  const n = checks.filter((c) => c.status === "approved").length;
+  const open = checks.filter((c) => c.status === "proposed" || c.status === "needs").length;
+  return `<h1>Study setup: checks proposed from the protocol</h1>
+  <p class="sub">SiteSignal read the protocol (98 pages) and proposed these study-specific checks. Each one shows the protocol text it came from and the exact logic that will run. Nothing runs until you approve it. You do this once per study.</p>
+  <div class="banner">${tag("t-llm", "LLM")} proposes the check and quotes its source &nbsp;→&nbsp; ${tag("t-human", "You")} approve or edit &nbsp;→&nbsp; ${tag("t-code", "Code")} runs the approved logic on every data refresh, the same way each time.</div>
+  <div class="card"><table>
+    <tr><th>ID</th><th>Check</th><th>Protocol source</th><th>Logic that will run</th><th>Decision</th></tr>
+    ${checks.map((c) => `<tr><td class="mono">${c.id}</td><td><b>${c.rule}</b>${c.note ? `<div class="note" style="margin-top:4px">${c.note}</div>` : ""}</td>
+      <td>${c.src}<div class="quote">“${c.quote}”</div></td><td><code>${c.logic}</code></td><td style="min-width:190px">${checkStatus(c)}</td></tr>`).join("")}
+  </table></div>
+  <div class="card"><h2>Standard checks (always on)</h2>
+    <p class="note" style="margin:0">18 checks that apply to any study: 10 record-level rules (date logic, discontinuation without a matching event, dosing after discontinuation, duplicates, lab abnormality without adverse event, unit and range plausibility, …) and 8 site-level statistics (adverse-event rate, variance of vital signs, last-digit preference, missing-data rate, visit-timing pattern, data-entry delay, query rate, late edits).</p></div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <button class="btn primary" onclick="go('findings')">Run detection with ${n} approved checks</button>
+    <span class="note">${open ? `${open} proposed check${open > 1 ? "s" : ""} still undecided; undecided checks do not run.` : "All proposed checks are decided."}</span></div>`;
+}
+
+/* ---------- Screen 2: findings queue ---------- */
+let fSev = "All", fSite = "All", showDropped = false;
+function renderFindings() {
+  const rows = findings.filter((f) => (fSev === "All" || f.sev === fSev) && (fSite === "All" || f.site === fSite));
+  const done = Object.keys(status).length;
+  const opt = (cur, vals) => vals.map((v) => `<option ${v === cur ? "selected" : ""}>${v}</option>`).join("");
+  return `<h1>Findings for review</h1>
+  <p class="sub">Data snapshot of 20 Oct 2014; the study is still running. Every finding below cites the records it is based on, and every cited record was confirmed to exist in the data. Nothing is sent to a site until you accept it.</p>
+  <div class="tiles">
+    <div class="tile"><b>${findings.length + dropped.length}</b><span>candidates from code checks and statistics</span></div>
+    <div class="tile"><b>${dropped.length}</b><span>dropped by the critic pass (shown below)</span></div>
+    <div class="tile"><b>${findings.length}</b><span>findings for your review</span></div>
+    <div class="tile"><b>${done} / ${findings.length}</b><span>reviewed by you</span></div>
+    <div class="tile"><b>0</b><span>citations failed verification</span></div>
+  </div>
+  <div class="card">
+    <div class="filters"><span class="note">Severity</span><select onchange="fSev=this.value;render()">${opt(fSev, ["All", "High", "Medium", "Low"])}</select>
+      <span class="note">Site</span><select onchange="fSite=this.value;render()">${opt(fSite, ["All", ...new Set(findings.map((f) => f.site))])}</select>
+      <span class="note" style="margin-left:auto">Sorted by severity. Click a row to review.</span></div>
+    <table><tr><th>ID</th><th>Severity</th><th>Type</th><th>Subject / site</th><th>Finding</th><th>Detected by</th><th>Status</th></tr>
+    ${rows.map((f) => `<tr class="click" onclick="go('detail','${f.id}')"><td class="mono">${f.id}</td><td>${tag(SEV[f.sev], f.sev)}</td><td>${f.type}</td><td class="mono">${f.who}</td><td>${f.sum}</td><td>${SRC[f.src]}</td>
+      <td>${status[f.id] ? tag(status[f.id] === "Accepted" ? "t-low" : "t-plain", status[f.id]) : tag("t-human", "Open")}</td></tr>`).join("") || `<tr><td colspan="7" class="note">No findings match these filters.</td></tr>`}
+    </table></div>
+  <div class="card"><div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0">Dropped by the critic pass (4)</h2>
+    <button class="btn sm" onclick="showDropped=!showDropped;render()">${showDropped ? "Hide" : "Show"}</button>
+    <span class="note">Kept visible so you can audit what was filtered out, and restore any of them.</span></div>
+    ${showDropped ? `<table style="margin-top:10px"><tr><th>ID</th><th>Type</th><th>Subject / site</th><th>Candidate</th><th>Why the critic dropped it</th><th></th></tr>
+    ${dropped.map((d) => `<tr class="dropped"><td class="mono">${d.id}</td><td>${d.type}</td><td class="mono">${d.who}</td><td>${d.sum}</td><td>${d.reason}</td><td><button class="btn sm">Restore</button></td></tr>`).join("")}</table>` : ""}
+  </div>`;
+}
+
+/* ---------- Screen 3: finding detail ---------- */
+function decide(id, s) { status[id] = s; render(); }
+function renderDetail() {
+  const f = findings.find((x) => x.id === current);
+  const i = findings.indexOf(f), next = findings[i + 1];
+  const st = status[f.id];
+  return `<span class="back" onclick="go('findings')">← Back to findings</span>
+  <h1><span class="mono">${f.id}</span> · ${f.sum}</h1>
+  <p class="sub">${tag(SEV[f.sev], f.sev)} &nbsp;${f.type} &nbsp;·&nbsp; <span class="mono">${f.who}</span> &nbsp;·&nbsp; check <span class="mono">${f.check}</span></p>
+  <div class="grid2">
+   <div>
+    <div class="card"><h2>Why this was flagged</h2><p style="margin:0">${f.why}</p>
+      <div class="pipeline" style="margin-top:12px">${SRC[f.src]} ${f.src === "llm" ? tag("t-code", "Candidate rows selected by code") : ""} ${tag("t-llm", "Explanation and query drafted by LLM")}</div></div>
+    <div class="card"><h2>Evidence: the records this finding cites</h2>
+      <table><tr><th>Source</th><th>Record</th><th>Values</th></tr>
+      ${f.ev.map((e) => `<tr><td>${tag(e[0] === "Protocol" || e[0] === "Statistic" ? "t-plain" : "t-code", e[0])}</td><td class="mono">${e[1]}</td><td class="mono">${e[2]}</td></tr>`).join("")}</table>
+      <p class="note" style="margin:10px 0 0"><span class="ok">✓ Citation check passed:</span> all ${f.ev.filter((e) => e[0] !== "Statistic").length} cited records were found in the data with the values shown. If a citation fails, the LLM step is retried once; after that the finding is shown with a rule-written explanation and marked for manual review.</p></div>
+    <div class="card"><h2>Critic pass ${tag(f.verdict === "Kept" ? "t-low" : "t-plain", f.verdict)}</h2>
+      <p style="margin:0">${f.critic}</p><p class="note" style="margin:8px 0 0">A second LLM call that tries to find an innocent explanation in the subject's other records before the finding reaches you.</p></div>
+   </div>
+   <div>
+    <div class="card"><h2>Draft query to the site ${tag("t-llm", "LLM draft")}</h2>
+      <textarea ${st ? "disabled" : ""}>${f.query}</textarea>
+      <p class="note">You can edit the text. The query is sent under your name only after you accept.</p>
+      ${st ? `<p style="margin:10px 0"><b>${st} by you.</b> ${st === "Accepted" ? "The query is queued for export to the EDC system, where site " + f.site + " will answer it." : "No query will be sent."} <button class="btn sm" onclick="delete status['${f.id}'];render()">Undo</button></p>`
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" onclick="decide('${f.id}','Accepted')">Accept and queue query</button>
+        <button class="btn danger" onclick="decide('${f.id}','Rejected')">Reject: not an issue</button></div>
+        <p class="note" style="margin-bottom:0">Rejections are stored with a reason and reused: the same pattern will not be raised again for this subject or site.</p>`}
+      ${next ? `<p style="margin:14px 0 0"><span class="back" style="margin:0" onclick="go('detail','${next.id}')">Next finding: ${next.id} →</span></p>` : ""}</div>
+    <div class="card"><h2>Audit trail</h2><ul class="audit note">
+      <li>Data snapshot loaded: 20 Oct 2014, 06:00</li>
+      <li>Check <span class="mono">${f.check}</span> (approved by K. Yu, 02 Oct 2014) raised a candidate</li>
+      <li>LLM step: model, prompt version, and inputs stored with this finding</li>
+      <li>Citation check: passed</li><li>Critic pass: ${f.verdict.toLowerCase()}</li>
+      ${st ? `<li><b>${st} by K. Yu, 20 Oct 2014</b></li>` : "<li>Waiting for your decision</li>"}</ul></div>
+   </div>
+  </div>`;
+}
+
+/* ---------- Screen 4: sites ---------- */
+function renderSites() {
+  const big = sites.filter((s) => s[1] >= 5), small = sites.filter((s) => s[1] < 5);
+  const digits716 = [71, 2, 4, 2, 3, 8, 3, 2, 4, 1], digitsPeer = [16, 8, 11, 8, 10, 12, 10, 8, 10, 7];
+  const hist = (d, flagIdx) => `<div class="hist">${d.map((v, i) => `<div class="${i === flagIdx ? "flag" : ""}" style="height:${Math.max(3, v * 1.4)}px" title="${v}%"><span>${i}</span></div>`).join("")}</div>`;
+  return `<h1>Site overview</h1>
+  <p class="sub">Site-level statistics are computed by code on every data refresh. Each site is compared with the other sites in the same study. Sites with fewer than 5 subjects are listed but not scored, because the comparison would not be reliable.</p>
+  <div class="banner">Entry delay, queries, and late edits come from operational data (entry log, query log, audit trail). The public dataset has none, so these three columns are <b>simulated</b> in this mockup.</div>
+  <div class="card"><table><tr><th>Site</th><th>Subjects</th><th style="width:26%">Adverse events per subject</th><th>Entry delay (median days)</th><th>Queries per subject</th><th>Edited after 30 days</th><th>Open findings</th><th>Site signal</th></tr>
+    ${big.map((s) => `<tr><td class="mono">${s[0]}</td><td>${s[1]}</td><td><span class="bar ${s[2] < 1 ? "flag" : ""}" style="width:${s[2] * 22}px"></span> &nbsp;${s[2].toFixed(1)}</td>
+      <td>${s[3] > 14 ? `<b style="color:var(--high)">${s[3]}</b>` : s[3]}</td><td>${s[4] > 10 ? `<b style="color:var(--high)">${s[4].toFixed(1)}</b>` : s[4].toFixed(1)}</td><td>${s[5].toFixed(1)}%</td>
+      <td>${findings.filter((f) => f.site === s[0] && !status[f.id]).length}</td>
+      <td>${s[6] ? `${tag("t-high", s[6])} <span class="back" style="margin:0 0 0 6px" onclick="go('detail','${s[7]}')">Review →</span>` : '<span class="note">None</span>'}</td></tr>`).join("")}
+    <tr><td colspan="8" class="note">Not scored (fewer than 5 subjects): ${small.map((s) => `${s[0]} (${s[1]})`).join(", ")}</td></tr>
+  </table><p class="note" style="margin:8px 0 0">Medians across scored sites: 4.3 adverse events per subject, 4 days entry delay, 5.5 queries per subject. Sites 705 and 715 have low adverse-event rates but are within the range the statistic expects for their size and time on study; site 713 is not.</p></div>
+  <div class="card"><h2>Site 716: last digit of systolic blood pressure readings</h2>
+    <p class="note" style="margin:0">If readings are measured and recorded as taken, the ten last digits appear at broadly similar rates. A spike at 0 suggests rounding or estimated values.</p>
+    <div class="grid2" style="grid-template-columns:1fr 1fr;margin-top:6px">
+      <div><b>Site 716</b> <span class="note">(768 readings, 71% end in 0)</span>${hist(digits716, 0)}<div class="legend">Last digit · % of readings</div></div>
+      <div><b>All other sites</b> <span class="note">(16% end in 0)</span>${hist(digitsPeer, -1)}<div class="legend">Last digit · % of readings</div></div>
+    </div></div>`;
+}
+
+function render() {
+  renderNav();
+  $("#main").innerHTML = { setup: renderSetup, findings: renderFindings, detail: renderDetail, sites: renderSites }[view]();
+}
+// Deep links for screenshots: #findings, #sites, #detail-F-001, #dropped
+const h = location.hash.slice(1);
+if (h === "dropped") { view = "findings"; showDropped = true; }
+else if (h.startsWith("detail-")) { view = "detail"; current = h.slice(7); }
+else if (["setup", "findings", "sites"].includes(h)) view = h;
+render();
+</script>
+</body>
+</html>
