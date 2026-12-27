@@ -248,7 +248,7 @@ def _transpositions(s: str) -> set[str]:
 def transposed_digits(snap: Snapshot, check: Check) -> list[Candidate]:
     """R11 (needs judgment): a vital sign far from the subject's other values that
     falls back inside the subject's usual range when its digits are reordered."""
-    min_rel = float(check.logic.get("min_relative_deviation", 0.20))
+    min_rel = float(check.logic.get("min_relative_deviation", 0.25))
     vs = snap["VS"]
     vs = vs[vs["VSTESTCD"].isin(["SYSBP", "DIABP", "PULSE"]) & vs["VSORRES"].str.fullmatch(r"\d{2,3}")]
     v = to_num(vs["VSORRES"])
@@ -259,7 +259,7 @@ def transposed_digits(snap: Snapshot, check: Check) -> list[Candidate]:
         vals = v[g.index]
         med = vals.median()
         mad = (vals - med).abs().median()
-        far = (vals - med).abs() > max(min_rel * med, 3 * 1.4826 * mad)
+        far = (vals - med).abs() > max(min_rel * med, 4 * 1.4826 * mad)
         for i in vals.index[far]:
             others = vals.drop(i)
             lo, hi = others.quantile(0.05), others.quantile(0.95)
