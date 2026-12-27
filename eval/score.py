@@ -109,7 +109,7 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
         "subjects": len(snap["DM"]),
         "injected": n_e, "found": tp_e,
         "recall": round(tp_e / n_e, 3) if n_e else None,
-        "precision": round(tp_f / (tp_f + fa), 3) if tp_f + fa else None,
+        "precision": round(tp_f / (tp_f + fa), 3) if n_e and tp_f + fa else None,   # undefined on a clean control
         "false_alarms": fa,
         "false_alarms_per_100_subjects": round(100 * fa / len(snap["DM"]), 2),
         "hard_negatives": len(negatives), "hard_negatives_flagged": len(hard_neg_flagged),

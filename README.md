@@ -89,7 +89,12 @@ Rules only (no LLM), three development cases. Every finding counts as reported, 
 | month 12, seed 1 | 135 | 17 | 17 | 2 | 194 |
 | month 18, seed 1 | 215 | 17 | 16 | 1 | 362 |
 | month 24, seed 2 | 253 | 17 | 17 | 1 | 505 |
+| month 18, seed 1, clean control | 215 | 0 | n/a | 1 | 340 |
+
+The clean control has only the three planted look-alikes and no real error, so anything reported on it beyond the pre-existing candidates is a false alarm.
 
 "Pre-existing" means the same candidate is raised on the pilot data before any error is injected; most are visits outside the protocol window (see Q5 in the open questions). They are excluded from scoring. The one false alarm in every case is the planted hard negative (a lab elevation whose adverse event is recorded under a different term), which a rule cannot tell apart and step 3 is meant to judge. The miss is a transposed-digit value that stays inside the subject's usual range.
+
+What comes next, including the first live run, is in [`docs/next_steps.md`](docs/next_steps.md).
 
 Seeds 1 to 9 are development seeds: detector thresholds were tuned on them. Stage 3 evaluation uses other seeds.

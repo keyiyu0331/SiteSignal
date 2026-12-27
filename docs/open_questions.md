@@ -18,7 +18,7 @@ Status: **open** unless marked otherwise.
 - Assumed: the author's own key; the pipeline has a cap on the number of LLM-reviewed candidates.
 - If different: with a tight ceiling, the Stage 3 comparison would use fewer runs per case.
 
-**Q3. Is the model choice acceptable?**
+**Q3. Is the model choice acceptable?** (settled by the author: Claude Opus 5.5 is kept, as named in the Stage 1 documents; left here in case the reviewer objects)
 - Why it is open: the Stage 1 documents name Claude Opus 5.5. The brief allows any LLM.
 - Assumed: the same model in the product and in every baseline arm.
 - If different: only `docs/llm_configuration.md` and one constant change.
