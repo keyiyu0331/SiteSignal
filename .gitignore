@@ -3,3 +3,10 @@
 .env
 __pycache__/
 .venv/
+
+# Stage 2: downloaded data, generated snapshots, run outputs
+data_cache/
+snapshots/
+runs/
+*.egg-info/
+.pytest_cache/
