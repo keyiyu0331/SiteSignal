@@ -288,6 +288,10 @@ def bulk_row(line: str, title: str, flags: list[Finding]) -> None:
         why = (f"Each visit is at most {SMALL_DAYS} days outside its window, for every flagged visit of the patient. "
                "The LLM did not read these." if line == "small"
                else "The LLM read each patient's visit dates and found nothing that suggests an error.")
+        overruled = sum(f.critic_verdict == "drop" for f in flags)
+        if overruled:
+            why += (f" For {overruled} of these visits the first review wanted to ask the site and the second review "
+                    "found a record that answers it; the list shows the reason.")
         a.markdown(f"**{title}** · {len({f.candidate.usubjid for f in flags})} patients, {len(flags)} flags  \n{why}")
         if b.button("Record all", key=f"all-{line}", type="primary",
                     help="Writes every flag to the deviation log. No query is sent. You can reopen a flag later."):
@@ -336,7 +340,7 @@ def page_list() -> None:
     rows = [{"Pull out": False, "id": f.candidate.id, "Subject": f.candidate.usubjid, "Site": f.candidate.siteid,
              "Visit date": f.candidate.summary, "Days from plan": f.candidate.facts["days_from_planned"],
              "Allowed": f.candidate.facts["window_days"],
-             **({"LLM's reason": g.explanation} if line == "nothing_to_ask" else {})}
+             **({"LLM's reason": review.list_reason(g, f)} if line == "nothing_to_ask" else {})}
             for g, fs in sorted(members, key=lambda m: m[0].usubjid or "")
             for f in sorted(fs, key=lambda f: (f.candidate.usubjid, f.candidate.recids[0]))]
     df = pd.DataFrame(rows)

@@ -241,3 +241,43 @@ def test_suggestion_ignores_decided_flags_and_names_the_lead_for_sites(store):
     assert review.suggestion(g, [store.finding(i) for i in g.flag_ids]) == "Nothing to ask"
     s = put(store, "site", [flag("S1", "701", level="site")], ["ask"])
     assert review.suggestion(s, [store.finding(i) for i in s.flag_ids]) == "Note to the monitoring lead"
+
+
+def _drop(store, flag_id, verdict="drop"):
+    f = store.finding(flag_id)
+    store.save_finding(f.model_copy(update={
+        "critic_verdict": verdict, "critic_reason": "The visit followed a hospital stay.",
+        "status": "dropped_by_critic" if verdict == "drop" else "open"}))
+
+
+def test_a_visit_the_critic_dropped_joins_the_nothing_to_ask_line(store):
+    a, b = r4("A", 9, 13), r4("A", 5, 9)
+    g = put(store, "patient", [a, b], ["ask", "record"])
+    assert line(store, g) is None
+    _drop(store, a.id)
+    assert line(store, g) == "nothing_to_ask"
+    assert review.record_line(store, "nothing_to_ask", "K. Yu") == 2
+    assert line(store, store.group(g.id)) == "nothing_to_ask"      # decided ones included
+
+
+def test_a_drop_the_citation_check_refused_keeps_the_group_out(store):
+    a = r4("A", 9, 13)
+    g = put(store, "patient", [a], ["ask"])
+    _drop(store, a.id, "rejected")
+    assert line(store, g) is None
+
+
+def test_a_dropped_flag_of_another_type_is_never_bulk(store):
+    c = flag("R6", "A")
+    g = put(store, "patient", [c], ["ask"])
+    _drop(store, c.id)
+    assert line(store, g) is None
+
+
+def test_list_reason_names_the_second_review_for_a_dropped_visit(store):
+    a, b = r4("A", 9, 13), r4("A", 5, 9)
+    g = put(store, "patient", [a, b], ["ask", "record"])
+    _drop(store, a.id)
+    assert review.list_reason(g, store.finding(b.id)) == "LLM reason."
+    text = review.list_reason(g, store.finding(a.id))
+    assert "The visit followed a hospital stay." in text and "first review wanted to ask" in text

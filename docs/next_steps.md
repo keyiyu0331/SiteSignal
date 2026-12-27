@@ -4,9 +4,10 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 
 ## Where things stand
 
-- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 149 passed).
+- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 155 passed).
 - **Flags are now reviewed in groups (2026-12-27), and the live comparison is done** on month 18 seed 1 and month 24 seed 2: every pass mark below is met. Results are in the README and in the "Effect" column of `docs/llm_configuration.md`.
 - **Changed after that comparison and rerun live (2026-12-27):** the prohibited-medication check is stricter (name match 0.85, no topical medication, flag text covers use during the study), and a dismissed late visit is read as "record". All pass marks still met (16 of 17 found, 0 false alarms, 0 look-alikes flagged, fallback rate 0, no planted visit error recorded in bulk). `groups_to_open` 283 to 185 and 356 to 204; medication flags 451 to 125 and 450 to 52. Only the 66 and 38 changed groups were paid for, about $4.80 and $2.65. The stores from before this rerun are in `runs/m18_s1-v2_before_med_fix` and `runs/m24_s2-v2_before_med_fix` (git-ignored).
+- **Changed after the rerun, no LLM call needed:** a late visit whose question the critic dropped joins the "LLM found nothing to ask" line. **Next: score both cases again** (`python -m eval.score ...`, no pipeline run, no cost) and report `groups_to_open` (expected about 159 and 173) and `planted_visit_errors_recorded` (must be 0).
 - **First live runs done (2026-12-26)** on month 18 seed 1 and month 24 seed 2: no failed calls, fallback rate 0, no unconfirmed citations, 16 of 17 found, 0 false alarms in both. They were made before grouping. Results are in the README; the one prompt change is in `docs/llm_configuration.md`.
 - `AnthropicLLM.call` needed no change. The first run stopped in detection on a proposed check for a column that does not exist; fixed in `validate_logic` and in the step 1 prompt.
 - Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups; the live comparison called for no change.

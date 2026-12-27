@@ -28,7 +28,7 @@ from sitesignal.checks.registry import run_checks
 from sitesignal.checks.site import rebuild_statistics
 from sitesignal.citation import check_citations
 from sitesignal.data.snapshot import Snapshot
-from sitesignal.review import bulk_line, flags_by_group, undecided
+from sitesignal.review import bulk_line, flags_by_group, nothing_to_ask, undecided
 from sitesignal.schemas import ERROR_TYPES, Finding
 from sitesignal.store import OldRunError, Store
 from sitesignal.workspace import default_run_dir, visit_flags
@@ -74,7 +74,7 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
         hit = next((e for e in positives if _matches(f, e)), None)
         if hit:
             raised[hit["id"]] = True
-            if c.error_type == "R4" and f.answer == "record":
+            if c.error_type == "R4" and nothing_to_ask(f):
                 recorded.add(hit["id"])
         if f.status not in REPORTED:
             continue

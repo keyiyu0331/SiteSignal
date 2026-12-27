@@ -53,6 +53,7 @@ Tests are in `tests/`; the name is given for each line.
 - A flag the LLM dismisses or the critic drops stays visible and still needs a person's decision (`test_progress_does_not_count_llm_dismissals`).
 - Only visit dates can be closed in bulk (`test_safety_types_never_reach_a_bulk_line`).
 - A visit outside its window cannot be dismissed by the LLM: code reads "dismiss" as "record", also in results saved earlier (`test_a_dismissed_late_visit_is_recorded_not_dismissed`, `test_a_saved_dismissal_of_a_late_visit_is_read_as_record`).
+- A visit whose question the critic dropped can be recorded in bulk only if code confirmed the critic's citation; the list shows the critic's reason (`test_a_visit_the_critic_dropped_joins_the_nothing_to_ask_line`, `test_a_drop_the_citation_check_refused_keeps_the_group_out`, `test_list_reason_names_the_second_review_for_a_dropped_visit`). No other check type is affected (`test_a_dropped_flag_of_another_type_is_never_bulk`).
 - A medication is flagged as prohibited only when its name matches a listed name up to a misspelling, and not when it is applied to the skin (`test_r6_silent_for_names_that_only_look_alike`, `test_r6_skips_medication_applied_to_the_skin`).
 - A query is sent only for the flags it was written for, unless its text is changed (`test_unticking_blocks_sending_until_the_text_changes`).
 - A query never covers more than one patient (`test_query_cannot_cover_the_study_wide_group`).

@@ -139,6 +139,8 @@ Status: **open** unless marked otherwise.
 - What was found: patients where the LLM found nothing to ask about are shown as one line with the
   reasons behind it. One approval records them all.
 - Assumed: yes, for visit dates only. The reviewer relies on the LLM for visits they did not open.
+  This includes visits where the first LLM step wanted to ask and the critic dropped the question
+  (26 and 31 patients in the live runs); the list shows the critic's reason for those.
 - If different: each patient has to be opened, over 100 at month 18.
 
 **Q19. Should the reason for an ordinary late visit be collected?**

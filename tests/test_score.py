@@ -44,3 +44,14 @@ def test_site_pattern_is_not_scored(snap, tmp_path):
     r = score(case, tmp_path / "run")
     assert r["summary"]["false_alarms"] == 0 and "S6" not in {x["type"] for x in r["per_type"]}
     assert r["summary"]["queries_drafted"] == 1
+
+
+def test_a_planted_visit_the_critic_dropped_is_missed_and_counted_as_recorded_in_bulk(snap, tmp_path):
+    from tests.test_pipeline import critic
+    case = build(snap, tmp_path)
+    ws = open_ws(case, tmp_path / "run")
+    rec = ws.snap.record(f"SV:{U}:3")
+    cite = [{"recid": rec["RECID"], "field": "SVSTDTC", "value": rec["SVSTDTC"]}]
+    ws.run(ReplayLLM({"judge": [judged("ask")], "critic": [critic(F1=("drop", cite))]}), workers=1)
+    s = score(case, tmp_path / "run")["summary"]
+    assert (s["found"], s["planted_visit_errors_recorded"], s["groups_to_open"]) == (0, 1, 0)

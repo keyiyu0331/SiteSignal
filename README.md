@@ -51,7 +51,7 @@ streamlit run app/streamlit_app.py
 # 4. Score the run against the answer key
 python -m eval.score --snapshot snapshots/m18_s1
 
-pytest          # 149 tests, no network needed for the LLM steps
+pytest          # 155 tests, no network needed for the LLM steps
 ```
 
 The first run downloads the pilot data (about 20 MB) from the public CDISC repository, pinned to one commit.
@@ -81,7 +81,7 @@ A flag is one record that breaks a rule. Code sorts flags into groups, and each 
 | Group | LLM reads it | What the reviewer does |
 |---|---|---|
 | Small visit deviations: patients whose flagged visits are all at most 2 days outside the window | No | One approval writes them all to the deviation log |
-| Visits the LLM read and found nothing to ask about | Yes | One approval writes them all to the deviation log |
+| Visits where the LLM steps ended with nothing to ask: the first step said so, or the critic dropped its question | Yes | One approval writes them all to the deviation log |
 | One patient and one type of problem | Yes, one call plus the critic | Send one query, record, or close with a reason |
 | A visit more than 10 days from the patient's other flagged visits | Yes | Same, on its own |
 | A site-level signal | Yes | A note to the monitoring lead |
@@ -94,7 +94,7 @@ Runs made before this change are kept but not shown. New results go to `runs/<ca
 
 | Item | State |
 |---|---|
-| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 149 passed) |
+| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 155 passed) |
 | Group review | Built and tested. Run against the live API on two development cases (2026-12-27); results below |
 | Rules-only run on three development cases | Run and scored; results below |
 | Reviewer app | Driven end to end in a browser (load checks, run, record in bulk, change a query, send, export) without a key |
@@ -158,6 +158,8 @@ Rerun after these changes (2026-12-27), same protocol checks as the grouped runs
 | month 24, seed 2 | 16 of 17 | 0 | 0 | 450 to 52 | 928 / 404 to 530 / 252 | 356 to 204 | 158 to 146 | 0 | 0.0 | 0 | 38 | 75 (0) | 360,216 / 60,257 | about $2.65 |
 
 Detection is unchanged (the injected prohibited medication is still found in both cases, and the miss is the same transposed-digit value). The stricter medication check removes 326 and 398 flags, and the groups left to open one by one fall by about a third (month 18) and over 40% (month 24).
+
+One more change after this rerun (2026-12-27, no LLM call needed, **not scored on the live results yet**): the 25 and 30 single late visits had not been dismissed by the first LLM step. It wanted to ask the site, and the critic dropped the question with a record that code confirmed. Such visits now join the "LLM found nothing to ask" line too, with the critic's reason and a note that the first step wanted to ask. From the stored answers this should move 26 and 31 groups, leaving about 159 and 173 to open. If the critic wrongly drops a planted visit error, scoring counts it as missed and as recorded in bulk.
 
 What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
 

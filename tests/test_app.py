@@ -110,3 +110,18 @@ def test_text_boxes_are_reset_after_a_partial_decision(app, study):  # noqa: F81
     assert at.text_area[0].value != "About one visit only."
     assert next(t for t in at.text_input if t.label.startswith("Reason")).value == ""
     assert button(at, "Send query").disabled and button(at, "Close, no action").disabled
+
+
+def test_review_list_opens_with_a_visit_the_critic_dropped(app, study):  # noqa: F811
+    from sitesignal.llm.client import ReplayLLM
+    from tests.test_pipeline import critic, judged
+    ws = open_ws(study)
+    rec = ws.snap.record(f"SV:{U}:3")
+    cite = [{"recid": rec["RECID"], "field": "SVSTDTC", "value": rec["SVSTDTC"]}]
+    ws.run(ReplayLLM({"judge": [judged("ask", "ask")], "critic": [critic(F1=("drop", cite), F2=("drop", cite))]}),
+           workers=1)
+    app("Review list", line="nothing_to_ask")
+    at = app("Review queue")
+    assert "second review" in text(at)
+    ok(next(b for b in at.button if b.label == "Record all").click().run())
+    assert review.progress(ws.store) == (2, 2)

@@ -27,6 +27,19 @@ def undecided(findings: list[Finding]) -> list[Finding]:
     return [f for f in findings if f.status not in DECIDED]
 
 
+def nothing_to_ask(f: Finding) -> bool:
+    """The LLM steps ended with no question about this visit: the judge answered "record", or the
+    critic dropped the judge's question with a citation that code confirmed."""
+    return f.answer == "record" or f.critic_verdict == "drop"
+
+
+def list_reason(group: Group, f: Finding) -> str:
+    """The reason shown next to a visit in the "nothing to ask" list."""
+    if f.critic_verdict == "drop":
+        return f"Second review: {f.critic_reason} (The first review wanted to ask the site.)"
+    return group.explanation
+
+
 def bulk_line(group: Group, findings: list[Finding]) -> str | None:
     """The bulk line a group belongs to, or None if a person must open it.
 
@@ -37,7 +50,7 @@ def bulk_line(group: Group, findings: list[Finding]) -> str | None:
     if group.kind == "small_deviations":
         return "small"
     if (group.kind == "patient" and group.explained_by == "llm" and not group.manual_review
-            and findings and all(f.answer == "record" for f in findings)):
+            and findings and all(nothing_to_ask(f) for f in findings)):
         return "nothing_to_ask"
     return None
 

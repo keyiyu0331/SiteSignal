@@ -124,6 +124,11 @@ it. One approval writes them all to the deviation log. A group stays out of this
 has any "ask" or "dismiss" answer, is an odd one out, is marked for manual review, or was not read by the LLM. The
 trade-off is that the reviewer relies on the LLM for visits they did not open.
 
+Added 2026-12-27 after the live runs (decided by the author): a visit counts as "nothing to ask" also when the first
+step answered "ask" and the critic dropped that question with a citation code confirmed. In the live runs this was the
+usual way a late visit ended without a query. The list shows the critic's reason for such a visit and says that the
+first step wanted to ask. A "dismiss" answer for a visit is read as "record".
+
 ## Site patterns
 
 When visits outside the window cluster at one site, code adds one site-level flag for the monitoring lead: at
