@@ -1,6 +1,6 @@
 # Group flags so every flag ends with a decision
 
-Status: draft, waiting for the author's approval. Nothing here is built.
+Status: approved by the author on 2026-12-27. Not built yet.
 
 ## Why
 
@@ -128,7 +128,8 @@ trade-off is that the reviewer relies on the LLM for visits they did not open.
 
 When visits outside the window cluster at one site, code adds one site-level flag for the monitoring lead: at
 least 5 patients affected, a rate at least 1.5 times the other sites, and p below 0.001 (Fisher's exact test).
-On the development cases this picks site 716 at month 18, and sites 708 and 716 at month 24. It is in addition
+On the development cases this picks site 716 at months 12 and 18, and sites 705, 708, 714 and 716 at month 24
+(corrected 2026-12-27; the first version missed 705 and 714). It is in addition
 to the patient groups, because only the site can confirm one patient's dates. It is not an injected error type,
 so it is excluded from scoring.
 
