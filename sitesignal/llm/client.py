@@ -83,10 +83,14 @@ class ReplayLLM:
         self.calls: list[dict] = []
 
     def call(self, step: str, prompt: str, user: str, schema: type[BaseModel], ref: str = "") -> BaseModel:
-        self.calls.append({"step": step, "prompt": prompt, "input": json.loads(user), "ref": ref})
+        try:
+            parsed = json.loads(user)
+        except json.JSONDecodeError:      # step 1 sends JSON followed by the protocol text
+            parsed = user
+        self.calls.append({"step": step, "prompt": prompt, "input": parsed, "ref": ref})
         out = self.script[step].pop(0)
         if isinstance(out, Exception):
             raise out
         if callable(out):
-            out = out(json.loads(user))
+            out = out(parsed)
         return schema.model_validate(out)

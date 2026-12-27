@@ -134,3 +134,36 @@ def test_decisions_and_llm_log_are_stored(case):
     store.log_llm_call({"step": "judge", "prompt_version": "judge_v1", "model": "m", "ref": f.candidate.id,
                         "input": "{}", "output": "{}", "input_tokens": 10, "output_tokens": 5, "seconds": 1.0})
     assert store.usage()["calls"] == 1 and store.llm_calls(f.candidate.id)[0]["step"] == "judge"
+
+
+# ---------------------------------------------------------------- step 1: proposed checks
+PROTOCOL = "3.1 Visits 4 and 5 should occur within 3 days of their\nscheduled date. [1] Males and females at least 50 years of age."
+
+
+def _proposal(**kw):
+    base = dict(title="t", rule="r", protocol_section="3.1", protocol_quote="at least 50 years of age",
+                logic_type="value_range", table="DM", field="AGE", min=50, max=None, anchor_visit=None,
+                windows=None, terms=None, lookback_days=None, open_questions=[])
+    return {**base, **kw}
+
+
+def test_proposed_checks_are_stored_unapproved_and_do_not_run(case):
+    from sitesignal.llm import propose_checks as step1
+    snap, store = case
+    llm = ReplayLLM({"propose_checks": [{"checks": [
+        _proposal(),
+        _proposal(protocol_quote="Visits 4 and 5 should occur within 3 days of their scheduled date",
+                  logic_type="visit_window", anchor_visit=3, windows=[{"visits": [4, 5], "days": 3}]),
+        _proposal(protocol_quote="Subjects must be under 40."),            # invented quote
+        _proposal(logic_type="not_executable"),
+        _proposal(min=None),                                               # logic that cannot run
+    ]}]})
+    checks = step1.propose_checks(llm, PROTOCOL)
+    assert [c.error_type for c in checks[:2]] == ["R5", "R4"]
+    assert [c.quote_verified for c in checks] == [True, True, False, True, True]
+    assert [step1.can_approve(c) for c in checks] == [True, True, True, False, False]
+    assert all(c.status == "proposed" and c.source == "llm" for c in checks)
+    store.save_checks(builtin_checks() + checks)
+    assert not [f for f in pipeline.run(snap, store.checks(), store, None) if f.candidate.error_type == "R5"]
+    store.decide_check(checks[0], "approved", "K. Yu")
+    assert [f for f in pipeline.run(snap, store.checks(), store, None) if f.candidate.error_type == "R5"]

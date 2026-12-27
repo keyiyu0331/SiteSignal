@@ -69,3 +69,26 @@ Status: **open** unless marked otherwise.
 **Q10. Are the Stage 1 success thresholds reasonable for this domain?**
 - The thresholds (for example run-to-run agreement of at least 0.95, no more than 1 false alarm
   per 100 subjects on clean controls) were set by the author without a reference from practice.
+
+**Q11. How should the pre-existing candidates in the pilot data be treated in the evaluation?**
+- Why it is open: on untouched data the checks raise 190 to 500 candidates per snapshot, mostly
+  visits outside the protocol window. Some are real issues in the pilot data; there is no answer
+  key for them.
+- Assumed: excluded from precision and recall (neither true nor false), and counted separately.
+- If different: counting them as false alarms would make precision meaningless for the
+  visit-window check; labelling a sample by hand would be the alternative.
+
+**Q12. Is a cap on LLM-reviewed candidates acceptable in the product?**
+- Why it is open: sending every candidate to the LLM costs two calls each; with several hundred
+  visit-window candidates this dominates cost without adding much.
+- Assumed: the 20 highest-priority candidates per check type get LLM review; the rest keep
+  rule-written text and are labelled.
+- If different: no cap, or grouping candidates per subject into one call.
+
+## Build environment
+
+**Q13. Where should the live LLM runs be done?**
+- Why it is open: the cloud environment this was built in cannot hold an Anthropic API key
+  safely, so steps 1, 3 and 4 have only been tested with scripted responses.
+- Assumed: the author runs the pipeline locally with their own key; prompts are then tuned on
+  the development seeds.
