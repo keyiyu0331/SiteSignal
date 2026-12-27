@@ -200,7 +200,7 @@ def _visit_pattern(snap, patients_per_site, late_at_701):
             for vn, day in [(3, 1), (4, 14), (5, 28), (7, 42), (8, 56), (9, 84), (10, 112), (11, 140), (12, 168), (13, 182)]:
                 date = base + pd.Timedelta(days=day - 1 + (late if vn > 3 else 0))
                 rows.append(dict(USUBJID=u, SITEID=site, VISITNUM=str(vn), VISIT=f"V{vn}", VISITDY=str(day),
-                                 SVSTDTC=f"{date:%Y-%m-%d}", RECID=f"SV:{u}:{vn}"))
+                                 SVSTDTC=f"{date:%Y-%m-%d}", SVENDTC=f"{date:%Y-%m-%d}", RECID=f"SV:{u}:{vn}"))
     snap.tables["SV"] = pd.DataFrame(rows).astype(str)
     snap.invalidate()
     checks = [c for c in builtin_checks() + reference_protocol_checks() if c.error_type in ("R4", "S6")]
