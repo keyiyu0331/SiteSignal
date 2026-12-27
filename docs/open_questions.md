@@ -119,9 +119,30 @@ Status: **open** unless marked otherwise.
   open questions on the proposal (screening visits only? supine or standing?) would need an
   answer first.
 
-**Q16. Transposed digits inside the subject's usual range are missed in every run.**
+**Q16. Some transposed digits are missed in every run.**
 - What was found: the single miss in both live runs is an R11 injection (140 to 104, 84 to 48)
-  that no check raises, so the LLM never sees it. Same miss as rules only.
+  that no check raises, so the LLM never sees it. Same miss as rules only. The first value is
+  inside the subject's other values; the second is well below them (68 to 90), so the check is
+  too strict there.
 - Assumed: accepted as a limit of the detector and reported as a miss.
 - If different: a wider R11 detector would raise more candidates for the LLM to judge, at more
   cost and possibly more false alarms.
+
+**Q17. Is 2 days the right limit for recording visit deviations in bulk?**
+- What was found: at month 18, 44 of 289 visit flags are at most 2 days outside the window, for
+  patients who have no larger deviation. They can be recorded with one approval, without an LLM
+  call or a query.
+- Assumed: 2 days. A typing error of 1 or 2 days would be missed unless the reviewer pulls it out.
+- If different: change `SMALL_DAYS` in `sitesignal/grouping.py`.
+
+**Q18. May a monitor approve in bulk the visit deviations the LLM read?**
+- What was found: patients where the LLM found nothing to ask about are shown as one line with the
+  reasons behind it. One approval records them all.
+- Assumed: yes, for visit dates only. The reviewer relies on the LLM for visits they did not open.
+- If different: each patient has to be opened, over 100 at month 18.
+
+**Q19. Should the reason for an ordinary late visit be collected?**
+- What was found: a late visit cannot be corrected, so a query about it can only collect the reason.
+- Assumed: no. The site is asked only when something suggests an error in the date.
+- If different: every visit more than 2 days outside its window gets a query, up to 106 patients at
+  month 18.

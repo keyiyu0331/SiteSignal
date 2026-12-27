@@ -1,6 +1,6 @@
 # LLM configuration
 
-Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. First live runs were made on 2026-12-26 (see the README status table). Step 1 is on prompt version 2; steps 3 and 4 are version 1 and untuned. Prompt changes are recorded under "Prompt change log" below.
+Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. First live runs were made on 2026-12-26 (see the README status table). Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups of flags, and have not been run live yet. Prompt changes are recorded under "Prompt change log" below.
 
 ## Model
 
@@ -25,40 +25,47 @@ The same model and settings are used in SiteSignal and in every baseline, so tha
 | Step | Input | Output | Tools |
 |---|---|---|---|
 | 1. Propose study checks | Protocol text | List of checks: rule, quoted protocol source, structured logic, open questions | None |
-| 3. Judge, explain, draft | One candidate plus the records behind it | Finding: classification, explanation, cited record IDs and values, draft query | None |
-| 4. Critic pass | One finding plus the subject's other records | Verdict (keep, downgrade, drop) with cited records | None |
+| 3. Judge, explain, draft | One group of flags plus the records behind them | For each flag: ask, record (visit dates only) or dismiss. For the group: explanation, cited record IDs and values, one draft query | None |
+| 4. Critic pass | The "ask" flags of a group plus the subject's other records | One verdict per flag (keep, downgrade, drop) with cited records | None |
+| 4b. Redraft, only when flags leave a group | The remaining flags and their records | One query, with citations | None |
 
-Steps 2 (detection) and 3b (citation check) are code and make no LLM call.
+Steps 2 (detection), 2b (grouping) and 3b (citation check) are code and make no LLM call.
 
-Failure handling: if a finding fails the citation check, step 3 is retried once with the error; after a second failure the finding is shown with a rule-written explanation and marked for manual review. The critic runs once. A critic verdict that fails the citation check, or a critic call that errors twice, keeps the finding.
+Failure handling: if an answer fails the citation check, or does not give each flag exactly one allowed answer, step 3 is retried once with the problems listed; after a second failure the group is shown with rule-written text and marked for manual review. The critic runs once per group. A critic verdict that fails the citation check, or a critic call that errors twice, keeps the flag.
 
 ### Prompts and schemas
 
 | Step | System prompt | Output schema | User message |
 |---|---|---|---|
 | 1 | `prompts/propose_checks_v2.md` | `Proposal` in `sitesignal/llm/propose_checks.py` | Data dictionary, then the protocol text (about 40,000 tokens, extracted from Appendix 1 of the public pilot study report) |
-| 3 | `prompts/judge_v1.md` | `Judgment` in `sitesignal/schemas.py` | JSON: the check, the facts code computed, the candidate's records |
-| 4 | `prompts/critic_v1.md` | `CriticVerdict` in `sitesignal/schemas.py` | JSON: the finding, its records, the subject's other records (or all site statistics) |
+| 3 | `prompts/judge_v2.md` | `GroupJudgment` in `sitesignal/schemas.py` | JSON: the flags with their rule and the facts code computed, their records, earlier decisions on the same patient |
+| 4 | `prompts/critic_v2.md` | `GroupCritique` in `sitesignal/schemas.py` | JSON: the "ask" flags, their records, the subject's other records (or all site statistics) |
+| 4b | `prompts/redraft_v1.md` | `QueryDraft` in `sitesignal/schemas.py` | JSON: the remaining flags and their records |
 
 Step 1 returns logic from a fixed vocabulary (`value_range`, `visit_window`, `prohibited_medication`, or `not_executable`), never code. Code checks that the quoted protocol text appears in the protocol and that the logic can run; a proposal that fails either check cannot be approved without an edit.
 
 ### What the code guarantees
 
-Each line has a test in `tests/test_pipeline.py`.
+Tests are in `tests/`; the name is given for each line.
 
-- A candidate raised by a check always ends as a stored finding, whatever the LLM returns.
-- Citation check: record exists, field exists, value matches; record IDs mentioned in the explanation or query text must exist too.
-- A finding the LLM judges "not an issue" or the critic drops stays in the store and is visible in the app under that status.
-- A finding a reviewer rejected is not raised again and costs no LLM call.
-- `--max-llm-per-type` (default 20) caps how many candidates of one check type go to the LLM, highest priority first. The rest keep rule-written text and are labelled so.
+- A flag raised by a check is always stored, in exactly one group, whatever the LLM returns (`test_every_call_failing_still_stores_every_flag_for_manual_review`, `test_every_undecided_flag_is_in_exactly_one_group`).
+- Citation check: record exists, field exists, value matches; record IDs mentioned in the explanation or query text must exist too (`test_citation_check_catches_wrong_value_missing_record_and_invented_id_in_text`).
+- A flag the LLM dismisses or the critic drops stays visible and still needs a person's decision (`test_progress_does_not_count_llm_dismissals`).
+- Only visit dates can be closed in bulk (`test_safety_types_never_reach_a_bulk_line`).
+- A query is sent only for the flags it was written for, unless its text is changed (`test_unticking_blocks_sending_until_the_text_changes`).
+- A query never covers more than one patient (`test_query_cannot_cover_the_study_wide_group`).
+- A flag a reviewer decided is not raised again and costs no LLM call (`test_rejected_finding_is_not_raised_again_and_costs_no_llm_call`).
+- An unchanged group is not paid for twice, also after an interrupted run (`test_undecided_group_is_not_paid_for_twice`, `test_interrupted_run_keeps_paid_results`).
+- There is no limit per check type. `--max-llm-groups` sets an overall limit for testing; groups beyond it are labelled "Not reviewed by the LLM" (`test_overall_limit_marks_the_rest_not_reviewed`).
 
 ## Prompt change log
 
 | Date | Step | Change | Why | Effect |
 |---|---|---|---|---|
 | 2026-12-26 | 1 | `propose_checks_v1` to `propose_checks_v2`: `value_range` needs a real column; a rule about one lab or vital-sign test (stored as test code plus value) goes to `not_executable` | First live run: v1 proposed a resting heart rate check as `VS.PULSE`. PULSE is a `VSTESTCD` value, not a column, and the run stopped in detection with a `KeyError` | With v2 the heart-rate rule is proposed as `not_executable` in both runs (month 18 seed 1, month 24 seed 2). Both runs completed: 16 of 17 found, 0 false alarms, 0 look-alikes flagged, fallback rate 0. There is no v1 score to compare with, because the v1 run did not finish |
+| 2026-12-27 | 3, 4 | `judge_v1` to `judge_v2` and `critic_v1` to `critic_v2`: one call covers a group of flags; each flag gets ask, record or dismiss; an ordinary late visit is "record". New `redraft_v1` | With 20 candidates per check type, 377 of 472 flags in the first live run were never read. Grouping lets the LLM read every group and see one patient's flags together | Not measured yet |
 
-Code change made with it: `validate_logic` now takes the snapshot's tables and refuses a `value_range` check whose table or column does not exist, so such a proposal cannot be approved or run whatever the prompt says (test in `tests/test_checks.py`).
+Code change made with the first entry: `validate_logic` now takes the snapshot's tables and refuses a `value_range` check whose table or column does not exist, so such a proposal cannot be approved or run whatever the prompt says (test in `tests/test_checks.py`).
 
 ## Changes from the Stage 1 plan
 
@@ -66,7 +73,8 @@ Code change made with it: `validate_logic` now takes the snapshot's tables and r
 |---|---|---|
 | Unit mix-up: imperial value in a metric field | Metric value in an imperial field (weight in LB, temperature in F) | The pilot study records weight in pounds and temperature in Fahrenheit |
 | Adverse events as collected | One record per event (latest collected state) | The pilot form re-collects each event at every visit, which made every event look like a duplicate |
-| Four reviewer screens | Five pages: the fourth screen's export and audit trail became its own page | Clearer in Streamlit |
+| Four reviewer screens | Six pages: export and audit trail became its own page, and bulk lines have a review list | Clearer in Streamlit |
+| Findings reviewed one by one | Flags reviewed in groups; small visit deviations recorded in bulk | A month 18 run raises over 350 flags, too many to read singly |
 | Web app as in the mockup | Streamlit app | Build time; the mockup still defines what each screen shows |
 
 ## Baselines (Stage 3, not built)
@@ -79,4 +87,4 @@ Code change made with it: `validate_logic` now takes the snapshot's tables and r
 
 ## Logging
 
-Every LLM call stores the model ID, effort, prompt version, system prompt, full input, full output, token counts, time, and any error (table `llm_calls`). The finding detail page shows the calls made for that finding.
+Every LLM call stores the model ID, effort, prompt version, system prompt, full input, full output, token counts, time, and any error (table `llm_calls`). The group page shows the calls made for that group.

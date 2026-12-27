@@ -6,7 +6,7 @@ Entry for the HopeAI challenge, **Data monitoring** track. Author: Keyi Yu.
 
 ## Design in one paragraph
 
-Code does everything that has an exact answer (date logic, cross-form checks, site statistics). The LLM does language and judgment: it proposes study-specific checks from the protocol, classifies free text, explains findings, and drafts queries. A code step confirms that every record the LLM cites exists. A second LLM pass tries to refute each finding. A person approves the checks before they run and approves every query before it reaches a site.
+Code does everything that has an exact answer (date logic, cross-form checks, site statistics). The LLM does language and judgment: it proposes study-specific checks from the protocol, classifies free text, explains findings, and drafts queries. A code step confirms that every record the LLM cites exists. A second LLM pass tries to refute each finding. Related flags are reviewed as one group, so every flag can end with a decision. A person approves the checks before they run and approves every query before it reaches a site.
 
 ## Stage 1 deliverables
 
@@ -45,13 +45,13 @@ cp .env.example .env    # then put your Anthropic API key in .env (git-ignored)
 python scripts/run_pipeline.py --snapshot snapshots/m18_s1
 #    without a key, the rules still run:  python scripts/run_pipeline.py --snapshot snapshots/m18_s1 --no-llm
 
-# 3. Review the findings in the browser
+# 3. Decide every flag, in groups, in the browser
 streamlit run app/streamlit_app.py
 
 # 4. Score the run against the answer key
 python -m eval.score --snapshot snapshots/m18_s1
 
-pytest          # 45 tests, no network needed for the LLM steps
+pytest          # 142 tests, no network needed for the LLM steps
 ```
 
 The first run downloads the pilot data (about 20 MB) from the public CDISC repository, pinned to one commit.
@@ -61,29 +61,48 @@ The first run downloads the pilot data (about 20 MB) from the public CDISC repos
 | Part | Code |
 |---|---|
 | Data: load, cut by date, simulated operational layer, error injection | `sitesignal/data/` |
-| Step 1: LLM proposes protocol checks as structured logic | `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v1.md` |
-| Step 2: detection in code (12 record-level checks, 5 site-level) | `sitesignal/checks/` |
-| Step 3: LLM judges, explains, drafts the query | `sitesignal/llm/judge.py`, `prompts/judge_v1.md` |
+| Step 1: LLM proposes protocol checks as structured logic | `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v2.md` |
+| Step 2: detection in code (12 record-level checks, 6 site-level) | `sitesignal/checks/` |
+| Step 2b: flags sorted into groups, in code | `sitesignal/grouping.py` |
+| Step 3: LLM judges a group, explains it, drafts one query | `sitesignal/llm/judge.py`, `prompts/judge_v2.md`, `prompts/redraft_v1.md` |
 | Step 3b: citation check in code | `sitesignal/citation.py` |
-| Step 4: critic pass | `sitesignal/llm/critic.py`, `prompts/critic_v1.md` |
+| Step 4: critic pass | `sitesignal/llm/critic.py`, `prompts/critic_v2.md` |
 | Orchestration and failure handling | `sitesignal/pipeline.py` |
-| Store: checks, findings, decisions, every LLM call | `sitesignal/store.py` (SQLite, `runs/<case>/sitesignal.db`) |
+| Store: checks, flags, groups, decisions, every LLM call | `sitesignal/store.py` (SQLite, `runs/<case>/sitesignal.db`) |
+| Reviewer actions, bulk lines, exports | `sitesignal/review.py` |
 | Reviewer app | `app/streamlit_app.py` |
 | Scoring against the injection log | `eval/score.py` |
 | Questions for review | [`docs/open_questions.md`](docs/open_questions.md) |
+
+### How flags are reviewed
+
+A flag is one record that breaks a rule. Code sorts flags into groups, and each group is decided together:
+
+| Group | LLM reads it | What the reviewer does |
+|---|---|---|
+| Small visit deviations: patients whose flagged visits are all at most 2 days outside the window | No | One approval writes them all to the deviation log |
+| Visits the LLM read and found nothing to ask about | Yes | One approval writes them all to the deviation log |
+| One patient and one type of problem | Yes, one call plus the critic | Send one query, record, or close with a reason |
+| A visit more than 10 days from the patient's other flagged visits | Yes | Same, on its own |
+| A site-level signal | Yes | A note to the monitoring lead |
+
+Only visit dates can be closed in bulk. A flag counts as decided only when a person decides it; the LLM dismissing it is not enough. Before a run, the app shows how many groups go to the LLM and a rough cost. A group that has not changed is not sent to the LLM again, also after an interrupted run. The design is in [`docs/superpowers/specs/2026-12-27-group-flags-design.md`](docs/superpowers/specs/2026-12-27-group-flags-design.md).
+
+Runs made before this change are kept but not shown. New results go to `runs/<case>-v2/`.
 
 ### Status
 
 | Item | State |
 |---|---|
-| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 46 passed) |
+| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 142 passed) |
+| Group review | Built and tested with scripted LLM answers and on the rules. **Not run against the live API yet** |
 | Rules-only run on three development cases | Run and scored; results below |
-| Reviewer app | Driven end to end in a browser (approve checks, accept, reject with a reason, export) on rule-written findings |
-| LLM steps (1, 3, 4) against the live API | First live runs done on two development cases (2026-12-26); results below. Prompts: step 1 is version 2, steps 3 and 4 are version 1 and untuned. One run per case, so run-to-run variation is not measured yet. |
+| Reviewer app | Driven end to end in a browser (load checks, run, record in bulk, change a query, send, export) without a key |
+| LLM steps (1, 3, 4) against the live API | First live runs done on two development cases (2026-12-26); results below. They were made **before grouping**, with version 1 of the step 3 and 4 prompts. One run per case, so run-to-run variation is not measured yet. |
 
-Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). Screens 1 to 3b show the first live run (LLM-explained findings, critic verdict, trace); 4 and 5 are from the earlier rules-only run.
+Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). They show a month 18 run without a key, so all text on them is written by rules, not by the LLM. The screens of the first live run are kept in [`docs/screenshots/before_grouping/`](docs/screenshots/before_grouping).
 
-Rules only (no LLM), three development cases. Every finding counts as reported, because nothing has judged it yet:
+Rules only (no LLM), three development cases, the same before and after grouping. They form 107, 170 and 231 groups (the clean control was not grouped). Every finding counts as reported, because nothing has judged it yet:
 
 | Case | Subjects | Injected | Found | False alarms | Pre-existing candidates |
 |---|---|---|---|---|---|
@@ -96,7 +115,7 @@ The clean control has only the three planted look-alikes and no real error, so a
 
 "Pre-existing" means the same candidate is raised on the pilot data before any error is injected; most are visits outside the protocol window (see Q5 in the open questions). They are excluded from scoring. The one false alarm in every case is the planted hard negative (a lab elevation whose adverse event is recorded under a different term), which a rule cannot tell apart and step 3 is meant to judge. Both misses are transposed digits (140 entered as 104, and 84 as 48) that are not far enough from the subject's other values to pass the check's threshold. A looser threshold finds the second one but raises 33 to 43 pre-existing candidates in those two cases instead of 10 to 12, so the stricter one is kept.
 
-Full pipeline with the LLM (`claude-opus-5-5`, effort `high`), first live runs, one run per case. Protocol checks come from step 1 and are approved by the scripted reviewer; at most 20 candidates per check type go to the LLM:
+Full pipeline with the LLM (`claude-opus-5-5`, effort `high`), first live runs, **before grouping**, one run per case. Protocol checks come from step 1 and are approved by the scripted reviewer; at most 20 candidates per check type went to the LLM:
 
 | Case | Injected | Found | False alarms | Look-alikes flagged (of 3) | Judged not an issue | Dropped by critic | Fallback rate | Unconfirmed citations | LLM calls (failed) | Tokens in / out |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -106,8 +125,8 @@ Full pipeline with the LLM (`claude-opus-5-5`, effort `high`), first live runs, 
 Reading these numbers:
 
 - The planted look-alike that rules alone report as a false alarm is now judged "not an issue", so false alarms go from 1 to 0 in both cases. No injected error was judged away or dropped.
-- The one miss in each case is the same kind as in the rules-only run: a transposed-digit value that stays inside the subject's usual range, so no check raises it and the LLM never sees it.
-- Pre-existing candidates are still excluded from scoring, and most of them (visits outside the window) are beyond the 20-per-type cap, so they keep rule-written text.
+- The one miss in each case is the same kind as in the rules-only run: a transposed-digit value that is not far enough from the subject's other values for the check to raise it, so the LLM never sees it. One of them (140 as 104) is inside the subject's other values; the other (84 as 48) is well below them, and the check is too strict for it.
+- Pre-existing candidates are still excluded from scoring, and most of them (visits outside the window) were beyond the 20-per-type cap, so they kept rule-written text. Grouping removes that cap.
 - Step 1 does not propose the same set of checks on every run (see Q14 in the open questions).
 
 What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
