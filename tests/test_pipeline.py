@@ -339,3 +339,21 @@ def test_proposed_checks_are_stored_unapproved_and_do_not_run(case):
     assert not [f for f in pipeline.run(snap, store.checks(), store, None) if f.candidate.error_type == "R5"]
     store.decide_check(checks[0], "approved", "K. Yu")
     assert [f for f in pipeline.run(snap, store.checks(), store, None) if f.candidate.error_type == "R5"]
+
+
+def test_a_dismissed_late_visit_is_recorded_not_dismissed(visits):
+    from sitesignal import review
+    fs, [g], llm = run_all(visits, {"judge": [judged("dismiss", "dismiss")]})
+    assert [(f.status, f.answer) for f in fs] == [("open", "record")] * 2 and steps(llm) == ["judge"]
+    assert review.bulk_line(g, fs) == "nothing_to_ask"
+
+
+def test_a_saved_dismissal_of_a_late_visit_is_read_as_record(visits):
+    _, store = visits
+    run_all(visits, {"judge": [judged("record", "record")]})
+    old = store.db.execute("SELECT body FROM results").fetchone()[0]     # as saved before this rule
+    store.db.execute("UPDATE results SET body = ?", (old.replace('"answer": "record"', '"answer": "dismiss"').replace('"status": "open"', '"status": "not_issue"'),))
+    store.db.commit()
+    assert '"answer": "dismiss"' in store.db.execute("SELECT body FROM results").fetchone()[0]
+    fs, _, llm = run_all(visits, {})
+    assert llm.calls == [] and [(f.status, f.answer) for f in fs] == [("open", "record")] * 2

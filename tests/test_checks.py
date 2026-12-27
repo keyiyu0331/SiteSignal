@@ -223,3 +223,36 @@ def test_site_visit_pattern_without_visit_flags_or_checks(snap):
     assert _visit_pattern(snap, 10, 0) == []
     s6 = [c for c in builtin_checks() if c.error_type == "S6"]
     assert len(s6) == 1 and run_checks(snap, s6) == []
+
+
+def _med_check(*terms):
+    return CHECKS["R6"].model_copy(update={"logic": {"type": "prohibited_medication", "lookback_days": 14,
+                                                     "terms": list(terms)}})
+
+
+def _meds(snap, *rows):
+    for name, route in rows:
+        add_row(snap, "CM", USUBJID=U, SITEID="701", CMTRT=name, CMROUTE=route, CMSTDTC="2012-06-01", CMENDTC="")
+    return snap
+
+
+def test_r6_silent_for_names_that_only_look_alike(snap):
+    _meds(snap, ("VITAMIN E", "ORAL"), ("CALCIUM", "ORAL"), ("ADVIL", "ORAL"), ("NORVASC", "ORAL"),
+          ("DONEPIZIL", "ORAL"), ("MEMANTIN HCL", "ORAL"))
+    check = _med_check("Ritalin", "Valium", "Elavil", "nimodipine", "donepezil", "memantine")
+    found = protocol.prohibited_medication(snap, check)
+    assert sorted(c.facts["closest_prohibited_term"] for c in found) == ["DONEPEZIL", "MEMANTINE"]
+
+
+def test_r6_skips_medication_applied_to_the_skin(snap):
+    _meds(snap, ("CORTISONE", "TOPICAL"), ("CORTISONE", "ORAL"), ("CORTISONE", "TRANSDERMAL"), ("CORTISONE", ""))
+    found = protocol.prohibited_medication(snap, _med_check("cortisone"))
+    assert len(found) == 3
+
+
+def test_r6_says_the_rule_also_holds_during_the_study(snap):
+    add_row(snap, "CM", USUBJID=U, SITEID="701", CMTRT="ARICEPT", CMSTDTC="2013-02-01", CMENDTC="")
+    add_row(snap, "CM", USUBJID=SUBJECTS[1], SITEID="701", CMTRT="ARICEPT", CMSTDTC="2012-06-01", CMENDTC="")
+    late, early = sorted(protocol.prohibited_medication(snap, CHECKS["R6"]), key=lambda c: c.usubjid)
+    assert "before enrollment and during the study" in late.summary
+    assert (late.facts["started_on_or_after_enrollment"], early.facts["started_on_or_after_enrollment"]) == (True, False)

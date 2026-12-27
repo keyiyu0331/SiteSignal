@@ -51,7 +51,7 @@ streamlit run app/streamlit_app.py
 # 4. Score the run against the answer key
 python -m eval.score --snapshot snapshots/m18_s1
 
-pytest          # 144 tests, no network needed for the LLM steps
+pytest          # 149 tests, no network needed for the LLM steps
 ```
 
 The first run downloads the pilot data (about 20 MB) from the public CDISC repository, pinned to one commit.
@@ -94,7 +94,7 @@ Runs made before this change are kept but not shown. New results go to `runs/<ca
 
 | Item | State |
 |---|---|
-| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 144 passed) |
+| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 149 passed) |
 | Group review | Built and tested. Run against the live API on two development cases (2026-12-27); results below |
 | Rules-only run on three development cases | Run and scored; results below |
 | Reviewer app | Driven end to end in a browser (load checks, run, record in bulk, change a query, send, export) without a key |
@@ -102,14 +102,14 @@ Runs made before this change are kept but not shown. New results go to `runs/<ca
 
 Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). They show a month 18 run without a key, so all text on them is written by rules, not by the LLM. Older screens are kept in [`docs/screenshots/before_grouping/`](docs/screenshots/before_grouping): 1 to 3b from the first live run, 4 and 5 from an earlier run without the LLM.
 
-Rules only (no LLM), three development cases, the same before and after grouping. They form 107, 170 and 231 groups (the clean control was not grouped). Every finding counts as reported, because nothing has judged it yet:
+Rules only (no LLM), three development cases, the same before and after grouping. They form 101, 162 and 220 groups. Every finding counts as reported, because nothing has judged it yet:
 
 | Case | Subjects | Injected | Found | False alarms | Pre-existing candidates |
 |---|---|---|---|---|---|
-| month 12, seed 1 | 135 | 17 | 17 | 1 | 180 |
-| month 18, seed 1 | 215 | 17 | 16 | 1 | 339 |
-| month 24, seed 2 | 253 | 17 | 16 | 1 | 474 |
-| month 18, seed 1, clean control | 215 | 0 | n/a | 1 | 340 |
+| month 12, seed 1 | 135 | 17 | 17 | 1 | 174 |
+| month 18, seed 1 | 215 | 17 | 16 | 1 | 331 |
+| month 24, seed 2 | 253 | 17 | 16 | 1 | 463 |
+| month 18, seed 1, clean control | 215 | 0 | n/a | 1 | 332 |
 
 The clean control has only the three planted look-alikes and no real error, so anything reported on it beyond the pre-existing candidates is a false alarm.
 
@@ -142,6 +142,13 @@ Reading these numbers:
 - No planted visit error ended up in a bulk "record" line, so the bulk approval did not hide a real error in these two runs.
 - Cost is about four times the runs before grouping (about $5 and $6), because every group is now read instead of at most 20 candidates per check type. The cost shown before the run ($18.96 and $23.65) was close to the actual figure.
 - Step 1 ran again and proposed different protocol checks from the runs before grouping (month 18: 12 proposed, 9 approved, against 13 and 10; month 24: 9 proposed, 7 approved, against 14 and 11). The flag counts are therefore not comparable one to one with the earlier runs.
+
+What these two runs showed about the review work, and what was changed afterwards (2026-12-27, **not run live yet**):
+
+- 283 and 356 groups were left to open one by one. Most came from the prohibited-medication checks: 451 and 450 flags, on 164 and 190 patients. The name match was so loose that "Vitamin E" matched Ritalin and "Calcium" matched Valium, and skin creams were flagged under rules about systemic drugs.
+- The name match now allows for a misspelling only (similarity at least 0.85, before 0.7), and medication with the route "TOPICAL" is skipped. With the hand-written checks this removes 6, 8 and 11 medication flags in the three cases, none of them planted. The effect on the checks step 1 proposes has to be measured in the next live run.
+- The flag text for a prohibited medication now says the rule also holds during the study, and code reports whether the medication was started on or after enrollment.
+- 25 and 30 single late visits were suggested for dismissal. A visit outside its window is a deviation whatever the reason, so code now reads "dismiss" as "record" for visit dates. These visits join the "LLM found nothing to ask" line, where a person approves them.
 
 What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
 

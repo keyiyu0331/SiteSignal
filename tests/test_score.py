@@ -25,12 +25,12 @@ def test_recorded_planted_visit_counts_as_found_and_is_reported_separately(snap,
     assert (s["groups_total"], s["groups_to_open"], s["queries_drafted"], s["fallback_rate"]) == (1, 0, 0, 0)
 
 
-def test_dismissed_planted_visit_is_missed(snap, tmp_path):
+def test_a_dismissed_planted_visit_counts_as_recorded_in_bulk(snap, tmp_path):
     case = build(snap, tmp_path)
     ws = open_ws(case, tmp_path / "run")
     ws.run(ReplayLLM({"judge": [judged("dismiss")]}), workers=1)
     s = score(case, tmp_path / "run")["summary"]
-    assert (s["found"], s["flags_dismissed"], s["planted_visit_errors_recorded"], s["groups_to_open"]) == (0, 1, 0, 1)
+    assert (s["found"], s["flags_dismissed"], s["planted_visit_errors_recorded"], s["groups_to_open"]) == (1, 0, 1, 0)
 
 
 def test_site_pattern_is_not_scored(snap, tmp_path):

@@ -71,7 +71,7 @@ Status: **open** unless marked otherwise.
   per 100 subjects on clean controls) were set by the author without a reference from practice.
 
 **Q11. How should the pre-existing candidates in the pilot data be treated in the evaluation?**
-- Why it is open: on untouched data the checks raise 180 to 474 candidates per snapshot, mostly
+- Why it is open: on untouched data the checks raise 174 to 463 candidates per snapshot, mostly
   visits outside the protocol window. Some are real issues in the pilot data; there is no answer
   key for them.
 - Assumed: excluded from precision and recall (neither true nor false), and counted separately.
@@ -146,3 +146,28 @@ Status: **open** unless marked otherwise.
 - Assumed: no. The site is asked only when something suggests an error in the date.
 - If different: every visit more than 2 days outside its window gets a query, up to 106 patients at
   month 18.
+
+**Q20. Is it right to skip medication applied to the skin, and how loose may the name match be?**
+- What was found: in the live runs the prohibited-medication checks flagged 164 of 191 patients
+  with medication at month 18. Hydrocortisone cream was flagged under "systemic corticosteroids",
+  and names that only look alike were matched (Vitamin E and Ritalin, Calcium and Valium).
+- Assumed: medication with the route TOPICAL is skipped, and a name must match a listed name up to
+  a misspelling (similarity at least 0.85). Eye drops and inhaled drugs are still flagged, although
+  the protocol excepts them for some classes.
+- If different: a tablet wrongly entered as topical, or a badly misspelled drug name, is missed.
+  The route could instead be shown to the LLM, at the cost of many more groups to read.
+
+**Q21. One planted look-alike is a prohibited drug.**
+- What was found: the answer key plants COGENTIN as a harmless look-alike of the Alzheimer's drug
+  Cognex. The protocol lists Cogentin (benztropine) itself as excluded, with a 2-week washout. With
+  the full drug list from step 1, flagging it is correct, but scoring counts it as a mistake.
+- Assumed: nothing changed; development seeds stay as they are. It was not flagged in the live run
+  of month 18, which may itself be a miss.
+- If different: replace COGENTIN in the look-alike list before the Stage 3 cases are generated.
+
+**Q22. Flags the LLM suggests dismissing still have to be opened one by one.**
+- What was found: at month 18, 89 groups of prohibited medication, and 11 of other types, carry
+  the suggestion "dismiss" and no query. Each needs a person's decision with a reason.
+- Assumed: kept as it is. Only visit dates can be closed in bulk.
+- If different: a third bulk line where a person reads the LLM's reasons and closes them together.
+  That widens bulk closing to a safety-relevant check, so it needs a decision from outside.

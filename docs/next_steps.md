@@ -4,8 +4,9 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 
 ## Where things stand
 
-- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 144 passed).
+- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 149 passed).
 - **Flags are now reviewed in groups (2026-12-27), and the live comparison is done** on month 18 seed 1 and month 24 seed 2: every pass mark below is met. Results are in the README and in the "Effect" column of `docs/llm_configuration.md`.
+- **Changed after that comparison, not run live yet:** the prohibited-medication check is stricter (name match 0.85, no topical medication, flag text covers use during the study), and a dismissed late visit is read as "record". Reasons are in the README. **Next: run the two commands of the live comparison again.** Only groups that changed are paid for. Pass marks stay the same; also report `groups_to_open` (before: 283 and 356) and the number of medication flags (before: 451 and 450).
 - **First live runs done (2026-12-26)** on month 18 seed 1 and month 24 seed 2: no failed calls, fallback rate 0, no unconfirmed citations, 16 of 17 found, 0 false alarms in both. They were made before grouping. Results are in the README; the one prompt change is in `docs/llm_configuration.md`.
 - `AnthropicLLM.call` needed no change. The first run stopped in detection on a proposed check for a column that does not exist; fixed in `validate_logic` and in the step 1 prompt.
 - Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups; the live comparison called for no change.

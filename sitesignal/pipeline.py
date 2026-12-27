@@ -72,7 +72,7 @@ def _judge(llm, snap, group, findings, checks, decided) -> tuple[Group, list[Fin
                   + check_citations(snap, j.citations, (j.explanation, j.draft_query)))
         if not errors:
             answers = {a.flag: a.answer for a in j.answers}
-            by_flag = {fid: answers[label] for fid, label in judge_step.labels(group).items()}
+            by_flag = {fid: _visit_answer(group, answers[label]) for fid, label in judge_step.labels(group).items()}
             ask = [i for i in group.flag_ids if by_flag[i] == "ask"]
             group = group.model_copy(update=dict(
                 explanation=j.explanation, citations=j.citations, draft_query=j.draft_query if ask else "",
@@ -88,6 +88,11 @@ def _judge(llm, snap, group, findings, checks, decided) -> tuple[Group, list[Fin
         not_reviewed=False))
     return group, [Finding(candidate=f.candidate, group_id=group.id, manual_review=True, citation_errors=errors)
                    for f in findings]
+
+
+def _visit_answer(group: Group, answer: str) -> str:
+    """A visit outside its window is a deviation whatever the reason, so it cannot be dismissed."""
+    return "record" if group.error_type == "R4" and answer == "dismiss" else answer
 
 
 def _critique(llm, snap, group, findings) -> bool:
@@ -210,7 +215,11 @@ def run(snap: Snapshot, checks: list[Check], store: Store, llm: LLM | None = Non
         if saved:
             # The text is reused; what the group is (its kind and ID) comes from this run.
             out_groups.append(Group.model_validate(saved["group"] | {"id": g.id, "kind": g.kind}))
-            out_findings += [Finding.model_validate(x | {"group_id": g.id}) for x in saved["findings"]]
+            for x in saved["findings"]:
+                f = Finding.model_validate(x | {"group_id": g.id})
+                if f.answer and f.answer != _visit_answer(g, f.answer):   # saved before that rule
+                    f = f.model_copy(update={"answer": "record", "status": "open"})
+                out_findings.append(f)
         elif max_llm_groups is not None and len(jobs) >= max_llm_groups:
             out_groups.append(g.model_copy(update={"not_reviewed": True}))
             out_findings += fs

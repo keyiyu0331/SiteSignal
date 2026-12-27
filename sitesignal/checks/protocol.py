@@ -19,6 +19,9 @@ from sitesignal.data.snapshot import Snapshot
 from sitesignal.schemas import Candidate, Check, candidate_id
 from sitesignal.util import iso, to_date, to_date_floor, to_num
 
+MIN_NAME_SIMILARITY = 0.85   # "DONEPIZIL" matches donepezil (0.89); "VITAMIN" does not match Ritalin (0.71)
+SKIPPED_ROUTES = {"TOPICAL"}
+
 LOGIC_TYPES = ["value_range", "visit_window", "prohibited_medication"]
 
 
@@ -92,31 +95,35 @@ def prohibited_medication(snap: Snapshot, check: Check) -> list[Candidate]:
     """Medication whose name resembles a prohibited term and whose use reaches into
     the look-back window before enrollment (or continues after it).
 
-    The name match is deliberately loose. Whether the medication really is a
-    prohibited one is a reading task, left to the LLM step.
+    The name match allows for a misspelling, not for a different name: whether the
+    medication really is a prohibited one is a reading task, left to the LLM step.
+    Medication applied to the skin (route TOPICAL) is skipped: the rules are about
+    drugs that act on the whole body.
     """
     lg = check.logic
     terms = lg["terms"]
     lookback = int(lg.get("lookback_days", 30))
-    min_sim = float(lg.get("min_name_similarity", 0.7))
+    min_sim = float(lg.get("min_name_similarity", MIN_NAME_SIMILARITY))
     dm = snap["DM"].set_index("USUBJID")
     out = []
     for _, r in snap["CM"].iterrows():
         sim, term = max(_name_similarity(r["CMTRT"], terms), _name_similarity(r["CMDECOD"], terms))
-        if sim < min_sim or r["USUBJID"] not in dm.index:
+        if sim < min_sim or r["USUBJID"] not in dm.index or str(r.get("CMROUTE", "")).strip().upper() in SKIPPED_ROUTES:
             continue
         d = dm.loc[r["USUBJID"]]
         enrolled, end = to_date(d["RFSTDTC"]), to_date_floor(r["CMENDTC"])
         if pd.isna(enrolled) or (pd.notna(end) and end < enrolled - pd.Timedelta(days=lookback)):
             continue
+        start = to_date_floor(r["CMSTDTC"])
         out.append(_cand(
             check, r, [r["RECID"], d["RECID"]],
             f"'{r['CMTRT']}' (start {r['CMSTDTC'] or 'unknown'}, end "
             f"{r['CMENDTC'] or 'none recorded'}) resembles the prohibited term '{term}'. "
             f"The subject enrolled on {d['RFSTDTC']}; the protocol excludes use within "
-            f"{lookback} days before enrollment.",
+            f"{lookback} days before enrollment and during the study.",
             facts={"closest_prohibited_term": term, "name_similarity": round(sim, 2),
                    "lookback_days": lookback,
+                   "started_on_or_after_enrollment": bool(pd.notna(start) and start >= enrolled),
                    "lookback_start": iso(enrolled - pd.Timedelta(days=lookback))},
             priority=2.0 + sim))
     return out
