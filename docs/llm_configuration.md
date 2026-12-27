@@ -1,6 +1,6 @@
 # LLM configuration
 
-Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. First live runs were made on 2026-12-26 (see the README status table). Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups of flags, and have not been run live yet. Prompt changes are recorded under "Prompt change log" below.
+Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. First live runs were made on 2026-12-26 (see the README status table). Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups of flags, and were run live on 2026-12-27. Prompt changes are recorded under "Prompt change log" below.
 
 ## Model
 
@@ -63,7 +63,7 @@ Tests are in `tests/`; the name is given for each line.
 | Date | Step | Change | Why | Effect |
 |---|---|---|---|---|
 | 2026-12-26 | 1 | `propose_checks_v1` to `propose_checks_v2`: `value_range` needs a real column; a rule about one lab or vital-sign test (stored as test code plus value) goes to `not_executable` | First live run: v1 proposed a resting heart rate check as `VS.PULSE`. PULSE is a `VSTESTCD` value, not a column, and the run stopped in detection with a `KeyError` | With v2 the heart-rate rule is proposed as `not_executable` in both runs (month 18 seed 1, month 24 seed 2). Both runs completed: 16 of 17 found, 0 false alarms, 0 look-alikes flagged, fallback rate 0. There is no v1 score to compare with, because the v1 run did not finish |
-| 2026-12-27 | 3, 4 | `judge_v1` to `judge_v2` and `critic_v1` to `critic_v2`: one call covers a group of flags; each flag gets ask, record or dismiss; an ordinary late visit is "record". New `redraft_v1` | With 20 candidates per check type, 377 of 472 flags in the first live run were never read. Grouping lets the LLM read every group and see one patient's flags together | Not measured yet |
+| 2026-12-27 | 3, 4 | `judge_v1` to `judge_v2` and `critic_v1` to `critic_v2`: one call covers a group of flags; each flag gets ask, record or dismiss; an ordinary late visit is "record". New `redraft_v1` | With 20 candidates per check type, 377 of 472 flags in the first live run were never read. Grouping lets the LLM read every group and see one patient's flags together | Live runs on month 18 seed 1 and month 24 seed 2: 16 of 17 found, 0 false alarms, 0 look-alikes flagged in both, the same as before grouping. Fallback rate 0 and 0.002, no unconfirmed citations, no failed calls. 321 of 322 and 403 of 404 groups read by the LLM; 283 and 356 groups left to open, 154 and 158 queries drafted, no planted visit error recorded in bulk. Cost about $20 and $23 (546 and 671 calls), against about $5 and $6 before. Step 1 ran again with a different set of checks, so flag counts are not comparable one to one |
 
 Code change made with the first entry: `validate_logic` now takes the snapshot's tables and refuses a `value_range` check whose table or column does not exist, so such a proposal cannot be approved or run whatever the prompt says (test in `tests/test_checks.py`).
 

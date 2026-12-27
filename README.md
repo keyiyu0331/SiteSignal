@@ -95,10 +95,10 @@ Runs made before this change are kept but not shown. New results go to `runs/<ca
 | Item | State |
 |---|---|
 | Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 144 passed) |
-| Group review | Built and tested with scripted LLM answers and on the rules. **Not run against the live API yet** |
+| Group review | Built and tested. Run against the live API on two development cases (2026-12-27); results below |
 | Rules-only run on three development cases | Run and scored; results below |
 | Reviewer app | Driven end to end in a browser (load checks, run, record in bulk, change a query, send, export) without a key |
-| LLM steps (1, 3, 4) against the live API | First live runs done on two development cases (2026-12-26); results below. They were made **before grouping**, with version 1 of the step 3 and 4 prompts. One run per case, so run-to-run variation is not measured yet. |
+| LLM steps (1, 3, 4) against the live API | Live runs done on two development cases, before grouping (2026-12-26, version 1 of the step 3 and 4 prompts) and with grouping (2026-12-27, version 2); results below. One run per case each time, so run-to-run variation is not measured yet. |
 
 Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). They show a month 18 run without a key, so all text on them is written by rules, not by the LLM. Older screens are kept in [`docs/screenshots/before_grouping/`](docs/screenshots/before_grouping): 1 to 3b from the first live run, 4 and 5 from an earlier run without the LLM.
 
@@ -128,6 +128,20 @@ Reading these numbers:
 - The one miss in each case is the same kind as in the rules-only run: a transposed-digit value that is not far enough from the subject's other values for the check to raise it, so the LLM never sees it. One of them (140 as 104) is inside the subject's other values; the other (84 as 48) is well below them, and the check is too strict for it.
 - Pre-existing candidates are still excluded from scoring, and most of them (visits outside the window) were beyond the 20-per-type cap, so they kept rule-written text. Grouping removes that cap.
 - Step 1 does not propose the same set of checks on every run (see Q14 in the open questions).
+
+The same two cases **with grouping** (2026-12-27, version 2 of the step 3 and 4 prompts), one run per case. Every group goes to the LLM except small visit deviations:
+
+| Case | Injected | Found | False alarms | Look-alikes flagged (of 3) | Flags / groups | Groups read by LLM | Groups to open | Queries drafted | Planted visit errors recorded in bulk | Fallback rate | Unconfirmed citations | LLM calls (failed) | Tokens in / out | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| month 18, seed 1 | 17 | 16 | 0 | 0 | 794 / 322 | 321 | 283 | 154 | 0 | 0.0 | 0 | 546 (0) | 2,536,716 / 506,651 | about $20 |
+| month 24, seed 2 | 17 | 16 | 0 | 0 | 928 / 404 | 403 | 356 | 158 | 0 | 0.002 | 0 | 671 (0) | 3,022,749 / 564,184 | about $23 |
+
+Reading these numbers:
+
+- Detection quality is unchanged by grouping: 16 of 17 found, no false alarms and no look-alike flagged in both cases, and the same transposed-digit miss in each.
+- No planted visit error ended up in a bulk "record" line, so the bulk approval did not hide a real error in these two runs.
+- Cost is about four times the runs before grouping (about $5 and $6), because every group is now read instead of at most 20 candidates per check type. The cost shown before the run ($18.96 and $23.65) was close to the actual figure.
+- Step 1 ran again and proposed different protocol checks from the runs before grouping (month 18: 12 proposed, 9 approved, against 13 and 10; month 24: 9 proposed, 7 approved, against 14 and 11). The flag counts are therefore not comparable one to one with the earlier runs.
 
 What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
 

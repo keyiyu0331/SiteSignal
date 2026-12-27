@@ -5,10 +5,10 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 ## Where things stand
 
 - Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 144 passed).
-- **Flags are now reviewed in groups (2026-12-27). This has not been run against the live API.** The comparison below is the next thing to do.
+- **Flags are now reviewed in groups (2026-12-27), and the live comparison is done** on month 18 seed 1 and month 24 seed 2: every pass mark below is met. Results are in the README and in the "Effect" column of `docs/llm_configuration.md`.
 - **First live runs done (2026-12-26)** on month 18 seed 1 and month 24 seed 2: no failed calls, fallback rate 0, no unconfirmed citations, 16 of 17 found, 0 false alarms in both. They were made before grouping. Results are in the README; the one prompt change is in `docs/llm_configuration.md`.
 - `AnthropicLLM.call` needed no change. The first run stopped in detection on a proposed check for a column that does not exist; fixed in `validate_logic` and in the step 1 prompt.
-- Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups, and untuned.
+- Step 1 is on prompt version 2. Steps 3 and 4 are on version 2, written for groups; the live comparison called for no change.
 
 ## Decisions already made (do not reopen without the author)
 
@@ -31,19 +31,21 @@ python scripts/run_pipeline.py --snapshot snapshots/m24_s2
 python -m eval.score --snapshot snapshots/m24_s2 --json runs/m24_s2-v2/score.json
 ```
 
-The old runs in `runs/m18_s1` and `runs/m24_s2` are kept; new results go to the folders ending in `-v2` (if there is no old run, to the folder without `-v2`). The run prints a rough cost before it starts: about $10 for month 18 with the reference checks, more with the drug checks step 1 adds. To try it cheaply first, add `--max-llm-groups 10`; those groups are not paid for again in the full run.
+The old runs in `runs/m18_s1` and `runs/m24_s2` are kept; new results go to the folders ending in `-v2` (if there is no old run, to the folder without `-v2`). The run prints a rough cost before it starts: $18.96 for month 18 and $23.65 for month 24 in these runs, close to the actual cost. To try it cheaply first, add `--max-llm-groups 10`; those groups are not paid for again in the full run.
 
-| Measure | Before (both cases) | Pass mark |
-|---|---|---|
-| `found` | 16 of 17 | at least 16 |
-| `false_alarms` | 0 | 0 |
-| `hard_negatives_flagged` | 0 | report |
-| `fallback_rate` | 0 | report |
-| `groups_to_open`, `queries_drafted` | not measured | report |
-| `planted_visit_errors_recorded` | not measured | report; if not 0, the bulk line hides a real error |
-| Cost | about $5 and $6 | report |
+| Measure | Before (both cases) | Pass mark | Month 18 seed 1 | Month 24 seed 2 |
+|---|---|---|---|---|
+| `found` | 16 of 17 | at least 16 | 16 | 16 |
+| `false_alarms` | 0 | 0 | 0 | 0 |
+| `hard_negatives_flagged` | 0 | report | 0 | 0 |
+| `fallback_rate` | 0 | report | 0 | 0.002 |
+| `groups_to_open`, `queries_drafted` | not measured | report | 283, 154 | 356, 158 |
+| `planted_visit_errors_recorded` | not measured | report; if not 0, the bulk line hides a real error | 0 | 0 |
+| Cost | about $5 and $6 | report | about $20 | about $23 |
 
-Step 1 runs again, so its protocol checks can differ from the first live run. Say so next to the comparison. Then fill in the README, and the "Effect" column in `docs/llm_configuration.md`. If a pass mark is missed, tune the prompts as described below.
+Done on 2026-12-27; all pass marks met, so no prompt was tuned. Step 1 ran again and proposed different checks (9 and 7 approved, against 10 and 11 before), so flag counts are not comparable one to one.
+
+If the comparison is repeated and a pass mark is missed, tune the prompts as described below.
 
 ## Setting up on a new machine
 
