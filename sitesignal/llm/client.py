@@ -6,7 +6,12 @@ import time
 from pathlib import Path
 from typing import Callable, Protocol
 
+from dotenv import load_dotenv
 from pydantic import BaseModel
+
+# Read ANTHROPIC_API_KEY from a .env file at the repository root, if there is one.
+# A variable already set in the shell wins. The .env file is git-ignored.
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 MODEL = "claude-opus-5-5"
 PROVIDER = "Anthropic API"

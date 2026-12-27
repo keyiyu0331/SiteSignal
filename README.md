@@ -40,7 +40,8 @@ pip install -e ".[dev]"
 python scripts/make_snapshot.py --cut-month 18 --seed 1        # writes snapshots/m18_s1/
 
 # 2. Run the pipeline
-ant auth login          # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+cp .env.example .env    # then put your Anthropic API key in .env (git-ignored)
+#    alternatives: set ANTHROPIC_API_KEY in the shell, or `ant auth login` (https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
 python scripts/run_pipeline.py --snapshot snapshots/m18_s1
 #    without a key, the rules still run:  python scripts/run_pipeline.py --snapshot snapshots/m18_s1 --no-llm
 

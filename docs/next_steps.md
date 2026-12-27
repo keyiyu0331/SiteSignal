@@ -15,12 +15,13 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 - At most 20 candidates per check type go to the LLM (`--max-llm-per-type`); the rest keep rule-written text.
 - No fine-tuning, no retrieval. The LLM never computes numbers or picks records.
 - Seeds 1 to 9 are development seeds. Tune only on these; Stage 3 evaluation uses other seeds.
-- The API key comes from `ant auth login` or `ANTHROPIC_API_KEY` in the shell. It is never pasted into a chat or committed.
+- The API key comes from a `.env` file at the repository root (copy `.env.example`; the file is git-ignored), from `ANTHROPIC_API_KEY` in the shell, or from `ant auth login`. It is never pasted into a chat or committed.
 
 ## First live run
 
 ```bash
 pip install -e ".[dev]"
+cp .env.example .env                         # then put the key in .env
 python scripts/make_snapshot.py --cut-month 18 --seed 1
 python scripts/run_pipeline.py --snapshot snapshots/m18_s1
 python -m eval.score --snapshot snapshots/m18_s1 --json runs/m18_s1/score.json
