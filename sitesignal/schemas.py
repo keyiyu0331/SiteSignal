@@ -88,7 +88,7 @@ class Finding(BaseModel):
     critic_verdict: Literal["keep", "downgrade", "drop", "not_run", "rejected"] = "not_run"
     critic_reason: str = ""
     critic_citations: list[Citation] = Field(default_factory=list)
-    status: Literal["open", "not_issue", "dropped_by_critic", "accepted", "rejected",
+    status: Literal["open", "not_issue", "dropped_by_critic", "accepted", "recorded", "rejected",
                     "suppressed"] = "open"
 
 

@@ -7,7 +7,9 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sitesignal.schemas import Check, Finding
+from sitesignal.schemas import Check, Finding, Group
+
+VERSION = 2   # 2: flags are reviewed in groups
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -15,7 +17,11 @@ CREATE TABLE IF NOT EXISTS checks (id TEXT PRIMARY KEY, status TEXT, body TEXT, 
 CREATE TABLE IF NOT EXISTS findings (id TEXT PRIMARY KEY, error_type TEXT, level TEXT, siteid TEXT,
     usubjid TEXT, status TEXT, priority REAL, body TEXT);
 CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, finding_id TEXT, decision TEXT,
-    reason TEXT, query_text TEXT, reviewer TEXT, decided_at TEXT);
+    reason TEXT, query_text TEXT, reviewer TEXT, decided_at TEXT, query_id TEXT DEFAULT '',
+    method TEXT DEFAULT 'individual', carried INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, priority REAL, body TEXT);
+CREATE TABLE IF NOT EXISTS results (key TEXT PRIMARY KEY, body TEXT, saved_at TEXT);
+CREATE TABLE IF NOT EXISTS separated (flag_id TEXT PRIMARY KEY, reviewer TEXT, separated_at TEXT);
 CREATE TABLE IF NOT EXISTS llm_calls (id INTEGER PRIMARY KEY AUTOINCREMENT, called_at TEXT, step TEXT,
     prompt_version TEXT, model TEXT, effort TEXT, ref TEXT, system TEXT, input TEXT, output TEXT,
     input_tokens INTEGER, output_tokens INTEGER, seconds REAL, error TEXT);
@@ -26,6 +32,10 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+class OldRunError(RuntimeError):
+    """The database was made before flags were reviewed in groups. It is left as it is."""
+
+
 class Store:
     def __init__(self, path: Path | str):
         self.path = Path(path)
@@ -33,8 +43,14 @@ class Store:
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.Lock()
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version < VERSION and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+            self.db.close()
+            raise OldRunError(f"{self.path} was made by an earlier version of SiteSignal. "
+                              "It is kept unchanged; run the checks again to get results in groups.")
         with self.lock, self.db:
             self.db.executescript(SCHEMA)
+            self.db.execute(f"PRAGMA user_version = {VERSION}")
 
     # -- meta --------------------------------------------------------------------
     def set_meta(self, **kv) -> None:
@@ -82,22 +98,77 @@ class Store:
         return Finding.model_validate_json(r["body"]) if r else None
 
     def clear_findings(self) -> None:
+        """Remove flags and groups before a new run. Decisions, separations and saved results stay."""
         with self.lock, self.db:
             self.db.execute("DELETE FROM findings")
+            self.db.execute("DELETE FROM groups")
+
+    # -- groups ------------------------------------------------------------------
+    def save_group(self, g: Group) -> None:
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO groups VALUES (?, ?, ?)", (g.id, g.priority, g.model_dump_json()))
+
+    def groups(self) -> list[Group]:
+        rows = self.db.execute("SELECT body FROM groups ORDER BY priority DESC, id")
+        return [Group.model_validate_json(r["body"]) for r in rows]
+
+    def group(self, group_id: str) -> Group | None:
+        r = self.db.execute("SELECT body FROM groups WHERE id=?", (group_id,)).fetchone()
+        return Group.model_validate_json(r["body"]) if r else None
+
+    def delete_group(self, group_id: str) -> None:
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM groups WHERE id=?", (group_id,))
+
+    # -- saved LLM results, so an unchanged group is not paid for twice ------------
+    def save_result(self, key: str, body: dict) -> None:
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO results VALUES (?, ?, ?)", (key, json.dumps(body), _now()))
+
+    def result(self, key: str) -> dict | None:
+        with self.lock:
+            r = self.db.execute("SELECT body FROM results WHERE key=?", (key,)).fetchone()
+        return json.loads(r["body"]) if r else None
+
+    # -- flags the reviewer pulled out of a bulk line --------------------------------
+    def separate(self, flag_ids: list[str], reviewer: str) -> None:
+        with self.lock, self.db:
+            self.db.executemany("INSERT OR IGNORE INTO separated VALUES (?, ?, ?)",
+                                [(i, reviewer, _now()) for i in flag_ids])
+
+    def separated(self) -> set[str]:
+        return {r["flag_id"] for r in self.db.execute("SELECT flag_id FROM separated")}
 
     # -- reviewer decisions ------------------------------------------------------
-    def decide(self, finding_id: str, decision: str, reviewer: str, reason: str = "", query_text: str = "") -> None:
-        """Record accept/reject. Accept queues the query for export; reject stores the reason."""
-        assert decision in ("accepted", "rejected", "reopened")
+    def decide(self, finding_id: str, decision: str, reviewer: str, reason: str = "", query_text: str = "",
+               query_id: str = "", method: str = "individual") -> None:
+        """Record one flag's decision: accepted (query queued), recorded (deviation log),
+        rejected (closed with a reason) or reopened."""
+        if decision not in ("accepted", "recorded", "rejected", "reopened"):
+            raise ValueError(f"unknown decision {decision}")
         f = self.finding(finding_id)
+        if decision == "recorded" and (f is None or f.candidate.error_type != "R4"):
+            raise ValueError("Only visit-date flags can be recorded as a deviation.")
         with self.lock, self.db:
-            self.db.execute("INSERT INTO decisions (finding_id, decision, reason, query_text, reviewer, decided_at) "
-                            "VALUES (?, ?, ?, ?, ?, ?)", (finding_id, decision, reason, query_text, reviewer, _now()))
+            self.db.execute("INSERT INTO decisions (finding_id, decision, reason, query_text, reviewer, decided_at, "
+                            "query_id, method) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (finding_id, decision, reason, query_text, reviewer, _now(), query_id, method))
         if f:
             f.status = "open" if decision == "reopened" else decision
             if decision == "accepted" and query_text:
                 f.draft_query = query_text
             self.save_finding(f)
+
+    def import_decisions(self, previous: "Store") -> None:
+        """Carry an earlier run's decisions and separations into this one. A flag that already
+        has a decision here, even "reopened", is left alone."""
+        cols = ["finding_id", "decision", "reason", "query_text", "reviewer", "decided_at", "query_id", "method"]
+        known = {d["finding_id"] for d in self.decisions()}
+        rows = [[d[c] for c in cols] for i, d in previous.latest_decisions().items() if i not in known]
+        with self.lock, self.db:
+            self.db.executemany(f"INSERT INTO decisions ({', '.join(cols)}, carried) "
+                                f"VALUES ({', '.join('?' * len(cols))}, 1)", rows)
+        self.separate(sorted(previous.separated()), "carried over")
 
     def decisions(self) -> list[dict]:
         return [dict(r) for r in self.db.execute("SELECT * FROM decisions ORDER BY id")]
