@@ -2,9 +2,10 @@
 
     python -m eval.score --snapshot snapshots/m18_s1
 
-A finding counts as REPORTED when it would reach the reviewer as a problem
-(status open or accepted). Findings judged "not an issue" or dropped by the critic
-are not reported.
+Scoring is per flag. A flag counts as REPORTED when it would reach the reviewer as a
+problem: the LLM answered "ask" or "record", it was not sent to the LLM, or a person
+sent a query about it or recorded it. Flags the LLM dismissed or the critic dropped
+are not reported. The site visit pattern (S6) is not an injected type and is not scored.
 
 Each reported finding is one of:
   true positive   same error type as an injected error, same subject or site, and
@@ -26,10 +27,13 @@ from pathlib import Path
 from sitesignal.checks.registry import run_checks
 from sitesignal.citation import check_citations
 from sitesignal.data.snapshot import Snapshot
+from sitesignal.review import bulk_line, flags_by_group, undecided
 from sitesignal.schemas import ERROR_TYPES, Finding
-from sitesignal.store import Store
+from sitesignal.store import OldRunError, Store
+from sitesignal.workspace import default_run_dir
 
-REPORTED = {"open", "accepted"}
+REPORTED = {"open", "accepted", "recorded"}
+NOT_SCORED = {"S6"}
 SIDE_EFFECTS = {"S1": {"R3", "R7"}, "S2": {"R11"}}
 
 
@@ -41,9 +45,9 @@ def _matches(f: Finding, entry: dict) -> bool:
 
 
 def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
-    run_dir = run_dir or Path("runs") / snapshot_dir.name
+    run_dir = run_dir or default_run_dir(snapshot_dir)
     store = Store(run_dir / "sitesignal.db")
-    findings = store.findings()
+    findings = [f for f in store.findings() if f.candidate.error_type not in NOT_SCORED]
     log = json.loads((snapshot_dir / "injection_log.json").read_text())["entries"]
     positives = [e for e in log if not e["negative"]]
     negatives = [e for e in log if e["negative"]]
@@ -63,15 +67,15 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
     found: dict[str, bool] = {e["id"]: False for e in positives}
     raised: dict[str, bool] = {e["id"]: False for e in positives}   # raised by the rules at all
     per_type = collections.defaultdict(lambda: collections.Counter())
-    false_alarms, hard_neg_flagged, bad_citation = [], [], 0
+    false_alarms, hard_neg_flagged, recorded = [], [], set()
 
     for f in findings:
         c = f.candidate
         hit = next((e for e in positives if _matches(f, e)), None)
         if hit:
             raised[hit["id"]] = True
-        if f.explained_by == "llm" and check_citations(snap, f.citations, (f.explanation, f.draft_query)):
-            bad_citation += 1
+            if c.error_type == "R4" and f.answer == "record":
+                recorded.add(hit["id"])
         if f.status not in REPORTED:
             continue
         if hit:
@@ -103,8 +107,11 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
     tp_e, n_e = sum(found.values()), len(positives)
     tp_f = sum(per_type[t]["tp_findings"] for t in per_type)
     fa = len(false_alarms)
-    llm_f = [f for f in findings if f.explained_by == "llm"]
-    judged = [f for f in findings if f.explained_by == "llm" or f.manual_review]
+    groups, by_group = store.groups(), flags_by_group(store)
+    sent = [g for g in groups if g.explained_by == "llm" or g.manual_review]
+    bad_citation = sum(bool(check_citations(snap, g.citations, (g.explanation, g.draft_query)))
+                       for g in groups if g.explained_by == "llm")
+    to_open = [g for g in groups if undecided(by_group.get(g.id, [])) and not bulk_line(g, by_group[g.id])]
     summary = {
         "subjects": len(snap["DM"]),
         "injected": n_e, "found": tp_e,
@@ -113,14 +120,17 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
         "false_alarms": fa,
         "false_alarms_per_100_subjects": round(100 * fa / len(snap["DM"]), 2),
         "hard_negatives": len(negatives), "hard_negatives_flagged": len(hard_neg_flagged),
-        "findings_total": len(findings),
-        "findings_reported": sum(f.status in REPORTED for f in findings),
-        "judged_not_issue": sum(f.status == "not_issue" for f in findings),
+        "flags_total": len(findings),
+        "flags_reported": sum(f.status in REPORTED for f in findings),
+        "flags_dismissed": sum(f.status == "not_issue" for f in findings),
         "dropped_by_critic": sum(f.status == "dropped_by_critic" for f in findings),
         "critic_verdicts_rejected_by_citation_check": sum(f.critic_verdict == "rejected" for f in findings),
-        "fallback_rate": round(sum(f.manual_review for f in findings) / len(judged), 3) if judged else None,
-        "findings_with_unconfirmed_citation": bad_citation,
-        "llm_explained": len(llm_f),
+        "fallback_rate": round(sum(g.manual_review for g in sent) / len(sent), 3) if sent else None,
+        "groups_with_unconfirmed_citation": bad_citation,
+        "groups_total": len(groups), "groups_reviewed_by_llm": len(sent),
+        "groups_to_open": len(to_open),
+        "queries_drafted": sum(g.kind != "small_deviations" and bool(g.draft_query.strip()) for g in groups),
+        "planted_visit_errors_recorded": len(recorded),
         "llm_usage": store.usage(),
     }
     if summary["recall"] and summary["precision"]:
@@ -138,7 +148,10 @@ def main() -> None:
     p.add_argument("--run-dir", type=Path, default=None)
     p.add_argument("--json", type=Path, default=None, help="also write the full result here")
     a = p.parse_args()
-    r = score(a.snapshot, a.run_dir)
+    try:
+        r = score(a.snapshot, a.run_dir)
+    except OldRunError as e:
+        raise SystemExit(str(e))
     print(f"{'type':<5}{'injected':>9}{'found':>7}{'raised':>8}{'false':>7}{'pre-exist':>11}{'side-eff':>10}  name")
     for row in r["per_type"]:
         print(f"{row['type']:<5}{row['injected']:>9}{row['found']:>7}{row['raised_by_rules']:>8}"

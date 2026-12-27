@@ -17,6 +17,7 @@ MODEL = "claude-opus-5-5"
 PROVIDER = "Anthropic API"
 EFFORT = "high"
 MAX_TOKENS = 16000
+PRICE_IN, PRICE_OUT = 4.0, 20.0      # dollars per million tokens, for the cost estimate
 PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 

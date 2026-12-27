@@ -36,18 +36,28 @@ class OldRunError(RuntimeError):
     """The database was made before flags were reviewed in groups. It is left as it is."""
 
 
+def is_old_run(path: Path | str) -> bool:
+    """True for a database made before flags were reviewed in groups. Changes nothing."""
+    if not Path(path).exists():
+        return False
+    db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        return (db.execute("PRAGMA user_version").fetchone()[0] < VERSION
+                and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone() is not None)
+    finally:
+        db.close()
+
+
 class Store:
     def __init__(self, path: Path | str):
         self.path = Path(path)
+        if is_old_run(path):
+            raise OldRunError(f"{self.path} was made by an earlier version of SiteSignal. "
+                              "It is kept unchanged; run the checks again to get results in groups.")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.Lock()
-        version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version < VERSION and self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
-            self.db.close()
-            raise OldRunError(f"{self.path} was made by an earlier version of SiteSignal. "
-                              "It is kept unchanged; run the checks again to get results in groups.")
         with self.lock, self.db:
             self.db.executescript(SCHEMA)
             self.db.execute(f"PRAGMA user_version = {VERSION}")

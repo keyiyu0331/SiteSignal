@@ -11,6 +11,7 @@ import argparse
 import collections
 from pathlib import Path
 
+from sitesignal.store import OldRunError, Store
 from sitesignal.workspace import Workspace
 
 
@@ -22,13 +23,19 @@ def main() -> None:
     p.add_argument("--reference-checks", action="store_true",
                    help="use the hand-written protocol checks instead of step 1")
     p.add_argument("--no-critic", action="store_true")
-    p.add_argument("--max-llm-per-type", type=int, default=20,
-                   help="candidates per error type sent to the LLM, highest priority first (0 = all)")
+    p.add_argument("--max-llm-groups", type=int, default=0,
+                   help="for testing: groups sent to the LLM, highest priority first (0 = all)")
     p.add_argument("--previous", type=Path, default=None,
                    help="run directory of the previous snapshot; its reviewer decisions carry over")
     a = p.parse_args()
 
-    ws = Workspace(a.snapshot, a.run_dir)
+    try:
+        ws = Workspace(a.snapshot, a.run_dir)
+        previous = Store(a.previous / "sitesignal.db") if a.previous else None
+    except OldRunError as e:
+        raise SystemExit(str(e))
+    if ws.old_run_dir:
+        print(f"{ws.old_run_dir} was made by an earlier version and is kept unchanged. New results go to {ws.run_dir}.")
     llm = None if a.no_llm else ws.llm()
     protocol_checks = [c for c in ws.store.checks() if c.kind == "protocol"]
     if a.no_llm or a.reference_checks:
@@ -39,21 +46,21 @@ def main() -> None:
         approved = ws.approve_all_executable()
         print(f"Step 1: {len(proposed)} checks proposed, {len(approved)} approved by the scripted reviewer")
 
-    previous = None
-    if a.previous:
-        from types import SimpleNamespace
-
-        from sitesignal.store import Store
-        previous = SimpleNamespace(store=Store(a.previous / "sitesignal.db"))
+    if previous:
+        ws.store.import_decisions(previous)
+    plan = ws.preview(use_critic=not a.no_critic)
+    print(f"{plan.flags} flags in {plan.groups} groups")
+    if llm:
+        print(f"{plan.llm_groups} groups go to the LLM, about ${plan.dollars:.2f}"
+              + (f" without the limit of {a.max_llm_groups}" if a.max_llm_groups else ""))
 
     def progress(done, total):
         if done % 10 == 0 or done == total:
-            print(f"  {done}/{total} candidates processed", flush=True)
+            print(f"  {done}/{total} groups reviewed", flush=True)
 
-    findings = ws.run(llm, previous, use_critic=not a.no_critic,
-                      max_llm_per_type=a.max_llm_per_type or None, progress=progress)
+    findings = ws.run(llm, use_critic=not a.no_critic, max_llm_groups=a.max_llm_groups or None, progress=progress)
     by_status = collections.Counter(f.status for f in findings)
-    print(f"{len(findings)} findings:", ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())))
+    print(f"{len(findings)} flags in {len(ws.store.groups())} groups:", ", ".join(f"{k} {v}" for k, v in sorted(by_status.items())))
     print("LLM usage:", ws.store.usage())
     print(f"Stored in {ws.store.path}")
 
