@@ -126,8 +126,13 @@ EXECUTORS = {"value_range": value_range, "visit_window": visit_window,
              "prohibited_medication": prohibited_medication}
 
 
-def validate_logic(logic: dict) -> list[str]:
-    """Return problems that would stop a proposed check from running."""
+def validate_logic(logic: dict, tables: dict | None = None) -> list[str]:
+    """Return problems that would stop a proposed check from running.
+
+    With `tables` (the snapshot's tables), a value_range check must also name a table
+    and a column that exist. A result stored as test code plus value (LB, VS) is not
+    a column of its own, so "VS.PULSE" is refused here instead of failing at run time.
+    """
     kind = logic.get("type")
     if kind not in EXECUTORS:
         return [f"unknown logic type {kind!r}"]
@@ -136,10 +141,16 @@ def validate_logic(logic: dict) -> list[str]:
     problems = [f"missing '{k}'" for k in need if not logic.get(k)]
     if kind == "value_range" and logic.get("min") is None and logic.get("max") is None:
         problems.append("needs 'min' or 'max'")
+    if kind == "value_range" and tables is not None and not problems:
+        table, field = logic["table"], logic["field"]
+        if table not in tables:
+            problems.append(f"table {table!r} is not in the data")
+        elif field not in tables[table].columns:
+            problems.append(f"{table} has no column {field!r}")
     return problems
 
 
 def run(snap: Snapshot, check: Check) -> list[Candidate]:
-    if validate_logic(check.logic):
+    if validate_logic(check.logic, snap.tables):
         return []
     return EXECUTORS[check.logic["type"]](snap, check)

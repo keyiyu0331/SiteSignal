@@ -27,7 +27,7 @@ class Workspace:
     # -- step 1 ------------------------------------------------------------------
     def propose_protocol_checks(self, llm: LLM, protocol: str) -> list[Check]:
         """Ask the LLM for protocol checks and store them as proposals (not yet running)."""
-        checks = step1.propose_checks(llm, protocol)
+        checks = step1.propose_checks(llm, protocol, self.snap.tables)
         self.store.save_checks(checks, replace_status=True)
         return checks
 
@@ -41,7 +41,7 @@ class Workspace:
         can run and whose protocol quote was verified. In the app a person does this."""
         done = []
         for c in self.store.checks():
-            if c.status == "proposed" and step1.can_approve(c) and c.quote_verified:
+            if c.status == "proposed" and step1.can_approve(c, self.snap.tables) and c.quote_verified:
                 self.store.decide_check(c, "approved", reviewer)
                 done.append(c)
         return done

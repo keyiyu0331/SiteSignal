@@ -87,8 +87,41 @@ Status: **open** unless marked otherwise.
 
 ## Build environment
 
-**Q13. Where should the live LLM runs be done?**
+**Q13. Where should the live LLM runs be done?** (settled: run locally on 2026-12-26 with the author's key in `.env`)
 - Why it is open: the cloud environment this was built in cannot hold an Anthropic API key
   safely, so steps 1, 3 and 4 have only been tested with scripted responses.
 - Assumed: the author runs the pipeline locally with their own key; prompts are then tuned on
   the development seeds.
+
+## Raised by the first live runs (2026-12-26)
+
+**Q14. Step 1 proposes a different set of protocol checks on each run.**
+- What was found: three step 1 runs on the same protocol (one with prompt version 1, two with
+  version 2) proposed 15, 10 and 11 checks that can run. Age, visit windows, antidepressants, MAO inhibitors, Alzheimer's therapies, beta
+  blockers, calcium channel blockers, neuroleptics, muscle relaxants and anxiolytics appear
+  every time. Anticonvulsants appear in two runs; corticosteroids, alpha blockers, stimulants
+  and H2 antagonists in one. All quotes were verified in all three runs.
+- Why it is open: recall on prohibited medication (R6) depends on whether the class of the
+  injected drug happens to be proposed in that run. It was found in both scored runs, which
+  may be luck. The prompt says "prefer a few checks that are certainly right", which may be
+  why the list is cut short.
+- Assumed: nothing changed yet. One run per case is reported.
+- If different: ask step 1 for every drug class in the exclusion list, or run step 1 once,
+  have a person approve the set, and reuse it for every snapshot of the study (which is how
+  it would work in a real study, and removes this variation from the evaluation).
+
+**Q15. Rules about one lab or vital-sign test cannot run.**
+- What was found: the protocol's resting heart rate limit (50 to 100) and screening lab limits
+  are proposed as `not_executable`, because `value_range` only works on a column of its own
+  and these values are stored as test code plus result.
+- Assumed: left as `not_executable`; the reviewer sees them with the reason.
+- If different: add a test-code filter and a visit filter to `value_range`. The model's own
+  open questions on the proposal (screening visits only? supine or standing?) would need an
+  answer first.
+
+**Q16. Transposed digits inside the subject's usual range are missed in every run.**
+- What was found: the single miss in both live runs is an R11 injection (140 to 104, 84 to 48)
+  that no check raises, so the LLM never sees it. Same miss as rules only.
+- Assumed: accepted as a limit of the detector and reported as a miss.
+- If different: a wider R11 detector would raise more candidates for the LLM to judge, at more
+  cost and possibly more false alarms.

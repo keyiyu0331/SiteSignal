@@ -174,6 +174,16 @@ def test_invalid_logic_is_refused():
     assert protocol.validate_logic(CHECKS["R4"].logic) == []
 
 
+def test_value_range_on_a_column_that_does_not_exist_is_refused_and_does_not_run(snap):
+    # First live run: step 1 proposed VS.PULSE, but pulse is a VSTESTCD value, not a column.
+    logic = {"type": "value_range", "table": "VS", "field": "PULSE", "min": 50, "max": 100}
+    assert protocol.validate_logic(logic, snap.tables) == ["VS has no column 'PULSE'"]
+    assert protocol.validate_logic({**logic, "table": "XX"}, snap.tables) == ["table 'XX' is not in the data"]
+    assert protocol.validate_logic(CHECKS["R5"].logic, snap.tables) == []
+    check = CHECKS["R5"].model_copy(update={"logic": logic})
+    assert run_checks(snap, [check]) == []
+
+
 def test_candidate_id_is_stable_across_runs(snap):
     set_value(snap, "DM", snap["DM"]["USUBJID"] == U, "AGE", "44")
     assert one(snap, "R5").id == one(snap, "R5").id

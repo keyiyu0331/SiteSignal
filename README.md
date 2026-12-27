@@ -76,12 +76,12 @@ The first run downloads the pilot data (about 20 MB) from the public CDISC repos
 
 | Item | State |
 |---|---|
-| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 45 passed) |
+| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 46 passed) |
 | Rules-only run on three development cases | Run and scored; results below |
 | Reviewer app | Driven end to end in a browser (approve checks, accept, reject with a reason, export) on rule-written findings |
-| LLM steps (1, 3, 4) against the live API | **Not run yet.** The code paths, including retry, fallback and critic handling, are tested with scripted responses only. No LLM result is reported anywhere in this repository. |
+| LLM steps (1, 3, 4) against the live API | First live runs done on two development cases (2026-12-26); results below. Prompts: step 1 is version 2, steps 3 and 4 are version 1 and untuned. One run per case, so run-to-run variation is not measured yet. |
 
-Screenshots of the app on rule-written findings are in [`docs/screenshots/`](docs/screenshots).
+Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). Screens 1 to 3b show the first live run (LLM-explained findings, critic verdict, trace); 4 and 5 are from the earlier rules-only run.
 
 Rules only (no LLM), three development cases. Every finding counts as reported, because nothing has judged it yet:
 
@@ -96,6 +96,20 @@ The clean control has only the three planted look-alikes and no real error, so a
 
 "Pre-existing" means the same candidate is raised on the pilot data before any error is injected; most are visits outside the protocol window (see Q5 in the open questions). They are excluded from scoring. The one false alarm in every case is the planted hard negative (a lab elevation whose adverse event is recorded under a different term), which a rule cannot tell apart and step 3 is meant to judge. Both misses are transposed digits (140 entered as 104, and 84 as 48) that are not far enough from the subject's other values to pass the check's threshold. A looser threshold finds the second one but raises 33 to 43 pre-existing candidates in those two cases instead of 10 to 12, so the stricter one is kept.
 
-What comes next, including the first live run, is in [`docs/next_steps.md`](docs/next_steps.md).
+Full pipeline with the LLM (`claude-opus-5-5`, effort `high`), first live runs, one run per case. Protocol checks come from step 1 and are approved by the scripted reviewer; at most 20 candidates per check type go to the LLM:
+
+| Case | Injected | Found | False alarms | Look-alikes flagged (of 3) | Judged not an issue | Dropped by critic | Fallback rate | Unconfirmed citations | LLM calls (failed) | Tokens in / out |
+|---|---|---|---|---|---|---|---|---|---|---|
+| month 18, seed 1 | 17 | 16 | 0 | 0 | 17 | 16 | 0.0 | 0 | 174 (0) | 703,575 / 112,031 |
+| month 24, seed 2 | 17 | 16 | 0 | 0 | 17 | 16 | 0.0 | 0 | 213 (0) | 851,276 / 144,388 |
+
+Reading these numbers:
+
+- The planted look-alike that rules alone report as a false alarm is now judged "not an issue", so false alarms go from 1 to 0 in both cases. No injected error was judged away or dropped.
+- The one miss in each case is the same kind as in the rules-only run: a transposed-digit value that stays inside the subject's usual range, so no check raises it and the LLM never sees it.
+- Pre-existing candidates are still excluded from scoring, and most of them (visits outside the window) are beyond the 20-per-type cap, so they keep rule-written text.
+- Step 1 does not propose the same set of checks on every run (see Q14 in the open questions).
+
+What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
 
 Seeds 1 to 9 are development seeds: detector thresholds were tuned on them. Stage 3 evaluation uses other seeds.

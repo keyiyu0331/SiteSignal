@@ -4,9 +4,10 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 
 ## Where things stand
 
-- Built, tested and pushed: data layer, error injection, detection, pipeline, store, reviewer app, scoring (`pytest`: 45 passed).
-- **Never run against the live API:** step 1 (propose checks), step 3 (judge) and step 4 (critic). They are tested with scripted responses only (`ReplayLLM` in `sitesignal/llm/client.py`). The request code in `AnthropicLLM.call` has not made a real call, so expect the first run to surface request or schema errors.
-- Prompts are version 1 and untuned.
+- Built and tested: data layer, error injection, detection, pipeline, store, reviewer app, scoring (`pytest`: 46 passed).
+- **First live runs done (2026-12-26)** on month 18 seed 1 and month 24 seed 2: no failed calls, fallback rate 0, no unconfirmed citations, 16 of 17 found, 0 false alarms in both. Results are in the README; the one prompt change is in `docs/llm_configuration.md`.
+- `AnthropicLLM.call` needed no change. The first run stopped in detection on a proposed check for a column that does not exist; fixed in `validate_logic` and in the step 1 prompt.
+- Step 1 is on prompt version 2. Steps 3 and 4 are version 1 and untuned; nothing in the two runs called for a change.
 
 ## Decisions already made (do not reopen without the author)
 
@@ -20,6 +21,7 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 ## First live run
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env                         # then put the key in .env
 python scripts/make_snapshot.py --cut-month 18 --seed 1
@@ -52,9 +54,11 @@ Rules:
 
 ## After the first good run
 
-- Put the first LLM results in the README status table, next to the rules-only numbers.
-- Replace the screenshots in `docs/screenshots/` with ones that show LLM-explained findings, the critic verdict and the trace panel.
-- Go through `docs/open_questions.md` and add what the live run raised.
+- Done: LLM results in the README, next to the rules-only numbers.
+- Done: screenshots 1 to 3b replaced. Screens 4 and 5 are still from the rules-only run.
+- Done: Q14 to Q16 added to `docs/open_questions.md`.
+- Open: decide Q14 (step 1 proposes a different set of checks on each run) before Stage 3, since it affects recall on prohibited medication.
+- Open: run-to-run agreement over 3 runs, as planned in `docs/llm_configuration.md`, has not been measured.
 
 ## Not started (Stage 3)
 

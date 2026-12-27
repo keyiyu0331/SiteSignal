@@ -94,7 +94,7 @@ def record_table(recids: list[str], cited: dict[str, set[str]] | None = None) ->
 
         def mark(row):
             fields = (cited or {}).get(row["RECID"], set())
-            return ["background-color: #fff3bf" if c in fields else "" for c in row.index]
+            return ["background-color: #fff3bf; color: #1a1a1a" if c in fields else "" for c in row.index]
 
         st.caption(f"{table}  ({len(df)} record{'s' if len(df) != 1 else ''})")
         st.dataframe(df.style.apply(mark, axis=1), hide_index=True, width="stretch")
@@ -172,7 +172,7 @@ def page_setup() -> None:
                                       key=f"logic-{c.id}", height=180)
             try:
                 logic = json.loads(logic_text)
-                problems = validate_logic(logic) if logic.get("type") != "not_executable" else ["not executable"]
+                problems = validate_logic(logic, snap.tables) if logic.get("type") != "not_executable" else ["not executable"]
             except json.JSONDecodeError as e:
                 logic, problems = c.logic, [f"invalid JSON: {e}"]
             if problems and logic.get("type") != "not_executable":

@@ -1,6 +1,6 @@
 # LLM configuration
 
-Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. The live API has not been called yet (see the README status table), so the prompts are version 1 and untuned.
+Status: implemented in Stage 2. The configuration lives in one file, `sitesignal/llm/client.py`; prompts are in `prompts/`, one file per step, with the version in the file name. First live runs were made on 2026-12-26 (see the README status table). Step 1 is on prompt version 2; steps 3 and 4 are version 1 and untuned. Prompt changes are recorded under "Prompt change log" below.
 
 ## Model
 
@@ -36,7 +36,7 @@ Failure handling: if a finding fails the citation check, step 3 is retried once 
 
 | Step | System prompt | Output schema | User message |
 |---|---|---|---|
-| 1 | `prompts/propose_checks_v1.md` | `Proposal` in `sitesignal/llm/propose_checks.py` | Data dictionary, then the protocol text (about 40,000 tokens, extracted from Appendix 1 of the public pilot study report) |
+| 1 | `prompts/propose_checks_v2.md` | `Proposal` in `sitesignal/llm/propose_checks.py` | Data dictionary, then the protocol text (about 40,000 tokens, extracted from Appendix 1 of the public pilot study report) |
 | 3 | `prompts/judge_v1.md` | `Judgment` in `sitesignal/schemas.py` | JSON: the check, the facts code computed, the candidate's records |
 | 4 | `prompts/critic_v1.md` | `CriticVerdict` in `sitesignal/schemas.py` | JSON: the finding, its records, the subject's other records (or all site statistics) |
 
@@ -51,6 +51,14 @@ Each line has a test in `tests/test_pipeline.py`.
 - A finding the LLM judges "not an issue" or the critic drops stays in the store and is visible in the app under that status.
 - A finding a reviewer rejected is not raised again and costs no LLM call.
 - `--max-llm-per-type` (default 20) caps how many candidates of one check type go to the LLM, highest priority first. The rest keep rule-written text and are labelled so.
+
+## Prompt change log
+
+| Date | Step | Change | Why | Effect |
+|---|---|---|---|---|
+| 2026-12-26 | 1 | `propose_checks_v1` to `propose_checks_v2`: `value_range` needs a real column; a rule about one lab or vital-sign test (stored as test code plus value) goes to `not_executable` | First live run: v1 proposed a resting heart rate check as `VS.PULSE`. PULSE is a `VSTESTCD` value, not a column, and the run stopped in detection with a `KeyError` | With v2 the heart-rate rule is proposed as `not_executable` in both runs (month 18 seed 1, month 24 seed 2). Both runs completed: 16 of 17 found, 0 false alarms, 0 look-alikes flagged, fallback rate 0. There is no v1 score to compare with, because the v1 run did not finish |
+
+Code change made with it: `validate_logic` now takes the snapshot's tables and refuses a `value_range` check whose table or column does not exist, so such a proposal cannot be approved or run whatever the prompt says (test in `tests/test_checks.py`).
 
 ## Changes from the Stage 1 plan
 

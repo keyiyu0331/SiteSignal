@@ -16,7 +16,7 @@ from sitesignal.data.protocol_text import quote_in_protocol
 from sitesignal.llm.client import LLM
 from sitesignal.schemas import Check
 
-PROMPT = "propose_checks_v1"
+PROMPT = "propose_checks_v2"
 
 DATA_DICTIONARY = {
     "DM": "one row per subject: AGE (years), SEX, RACE, DMDTC (screening date), RFSTDTC (enrollment / first dose date)",
@@ -69,7 +69,7 @@ def _error_type(p: ProposedCheck, n: int) -> str:
     return f"P{n}"
 
 
-def to_check(p: ProposedCheck, n: int, protocol: str) -> Check:
+def to_check(p: ProposedCheck, n: int, protocol: str, tables: dict | None = None) -> Check:
     logic = {"type": p.logic_type}
     if p.logic_type == "value_range":
         logic.update(table=p.table, field=p.field, min=p.min, max=p.max)
@@ -78,7 +78,7 @@ def to_check(p: ProposedCheck, n: int, protocol: str) -> Check:
     elif p.logic_type == "prohibited_medication":
         logic.update(terms=p.terms or [], lookback_days=p.lookback_days or 30)
     questions = list(p.open_questions)
-    problems = [] if p.logic_type == "not_executable" else validate_logic(logic)
+    problems = [] if p.logic_type == "not_executable" else validate_logic(logic, tables)
     if p.logic_type == "not_executable":
         questions.insert(0, "No executable logic type fits this rule; it cannot run as proposed.")
     questions += [f"Logic problem: {x}" for x in problems]
@@ -91,11 +91,11 @@ def to_check(p: ProposedCheck, n: int, protocol: str) -> Check:
                  quote_verified=verified)
 
 
-def propose_checks(llm: LLM, protocol: str) -> list[Check]:
+def propose_checks(llm: LLM, protocol: str, tables: dict | None = None) -> list[Check]:
     user = json.dumps({"data_tables": DATA_DICTIONARY}, indent=1) + "\n\n<protocol>\n" + protocol + "\n</protocol>"
     proposal = llm.call("propose_checks", PROMPT, user, Proposal, ref="protocol")
-    return [to_check(p, i + 1, protocol) for i, p in enumerate(proposal.checks)]
+    return [to_check(p, i + 1, protocol, tables) for i, p in enumerate(proposal.checks)]
 
 
-def can_approve(check: Check) -> bool:
-    return check.logic.get("type") != "not_executable" and not validate_logic(check.logic)
+def can_approve(check: Check, tables: dict | None = None) -> bool:
+    return check.logic.get("type") != "not_executable" and not validate_logic(check.logic, tables)

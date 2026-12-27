@@ -22,3 +22,4 @@ include = ["sitesignal*", "eval*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
