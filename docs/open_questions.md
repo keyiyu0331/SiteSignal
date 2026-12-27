@@ -71,7 +71,7 @@ Status: **open** unless marked otherwise.
   per 100 subjects on clean controls) were set by the author without a reference from practice.
 
 **Q11. How should the pre-existing candidates in the pilot data be treated in the evaluation?**
-- Why it is open: on untouched data the checks raise 190 to 500 candidates per snapshot, mostly
+- Why it is open: on untouched data the checks raise 180 to 474 candidates per snapshot, mostly
   visits outside the protocol window. Some are real issues in the pilot data; there is no answer
   key for them.
 - Assumed: excluded from precision and recall (neither true nor false), and counted separately.

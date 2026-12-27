@@ -87,14 +87,14 @@ Rules only (no LLM), three development cases. Every finding counts as reported, 
 
 | Case | Subjects | Injected | Found | False alarms | Pre-existing candidates |
 |---|---|---|---|---|---|
-| month 12, seed 1 | 135 | 17 | 17 | 2 | 194 |
-| month 18, seed 1 | 215 | 17 | 16 | 1 | 362 |
-| month 24, seed 2 | 253 | 17 | 17 | 1 | 505 |
+| month 12, seed 1 | 135 | 17 | 17 | 1 | 180 |
+| month 18, seed 1 | 215 | 17 | 16 | 1 | 339 |
+| month 24, seed 2 | 253 | 17 | 16 | 1 | 474 |
 | month 18, seed 1, clean control | 215 | 0 | n/a | 1 | 340 |
 
 The clean control has only the three planted look-alikes and no real error, so anything reported on it beyond the pre-existing candidates is a false alarm.
 
-"Pre-existing" means the same candidate is raised on the pilot data before any error is injected; most are visits outside the protocol window (see Q5 in the open questions). They are excluded from scoring. The one false alarm in every case is the planted hard negative (a lab elevation whose adverse event is recorded under a different term), which a rule cannot tell apart and step 3 is meant to judge. The miss is a transposed-digit value that stays inside the subject's usual range.
+"Pre-existing" means the same candidate is raised on the pilot data before any error is injected; most are visits outside the protocol window (see Q5 in the open questions). They are excluded from scoring. The one false alarm in every case is the planted hard negative (a lab elevation whose adverse event is recorded under a different term), which a rule cannot tell apart and step 3 is meant to judge. Both misses are transposed digits (140 entered as 104, and 84 as 48) that are not far enough from the subject's other values to pass the check's threshold. A looser threshold finds the second one but raises 33 to 43 pre-existing candidates in those two cases instead of 10 to 12, so the stricter one is kept.
 
 What comes next, including the first live run, is in [`docs/next_steps.md`](docs/next_steps.md).
 
