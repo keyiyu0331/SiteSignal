@@ -143,12 +143,21 @@ Reading these numbers:
 - Cost is about four times the runs before grouping (about $5 and $6), because every group is now read instead of at most 20 candidates per check type. The cost shown before the run ($18.96 and $23.65) was close to the actual figure.
 - Step 1 ran again and proposed different protocol checks from the runs before grouping (month 18: 12 proposed, 9 approved, against 13 and 10; month 24: 9 proposed, 7 approved, against 14 and 11). The flag counts are therefore not comparable one to one with the earlier runs.
 
-What these two runs showed about the review work, and what was changed afterwards (2026-12-27, **not run live yet**):
+What these two runs showed about the review work, and what was changed afterwards (2026-12-27; rerun live the same day, results below the list):
 
 - 283 and 356 groups were left to open one by one. Most came from the prohibited-medication checks: 451 and 450 flags, on 164 and 190 patients. The name match was so loose that "Vitamin E" matched Ritalin and "Calcium" matched Valium, and skin creams were flagged under rules about systemic drugs.
-- The name match now allows for a misspelling only (similarity at least 0.85, before 0.7), and medication with the route "TOPICAL" is skipped. With the hand-written checks this removes 6, 8 and 11 medication flags in the three cases, none of them planted. The effect on the checks step 1 proposes has to be measured in the next live run.
+- The name match now allows for a misspelling only (similarity at least 0.85, before 0.7), and medication with the route "TOPICAL" is skipped. With the hand-written checks this removes 6, 8 and 11 medication flags in the three cases, none of them planted. The effect on the checks step 1 proposes is in the table below.
 - The flag text for a prohibited medication now says the rule also holds during the study, and code reports whether the medication was started on or after enrollment.
 - 25 and 30 single late visits were suggested for dismissal. A visit outside its window is a deviation whatever the reason, so code now reads "dismiss" as "record" for visit dates. These visits join the "LLM found nothing to ask" line, where a person approves them.
+
+Rerun after these changes (2026-12-27), same protocol checks as the grouped runs above (step 1 was not run again). Only groups whose flags or flag text changed were sent to the LLM:
+
+| Case | Found | False alarms | Look-alikes flagged (of 3) | Medication flags | Flags / groups | Groups to open | Queries drafted | Planted visit errors recorded in bulk | Fallback rate | Unconfirmed citations | Groups sent to the LLM again | Added calls (failed) | Added tokens in / out | Added cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| month 18, seed 1 | 16 of 17 | 0 | 0 | 451 to 125 | 794 / 322 to 468 / 224 | 283 to 185 | 154 to 143 | 0 | 0.0 | 0 | 66 | 132 (0) | 650,493 / 110,549 | about $4.80 |
+| month 24, seed 2 | 16 of 17 | 0 | 0 | 450 to 52 | 928 / 404 to 530 / 252 | 356 to 204 | 158 to 146 | 0 | 0.0 | 0 | 38 | 75 (0) | 360,216 / 60,257 | about $2.65 |
+
+Detection is unchanged (the injected prohibited medication is still found in both cases, and the miss is the same transposed-digit value). The stricter medication check removes 326 and 398 flags, and the groups left to open one by one fall by about a third (month 18) and over 40% (month 24).
 
 What comes next is in [`docs/next_steps.md`](docs/next_steps.md).
 
