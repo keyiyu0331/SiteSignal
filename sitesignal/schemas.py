@@ -14,7 +14,7 @@ ERROR_TYPES = {
     "R9": "Unit mix-up", "R10": "Malformed or swapped date", "R11": "Transposed digits",
     "R12": "Missing visit page", "S1": "Site: under-reported adverse events",
     "S2": "Site: implausible vital signs", "S3": "Site: late data entry",
-    "S4": "Site: query burden", "S5": "Site: late edits",
+    "S4": "Site: query burden", "S5": "Site: late edits", "S6": "Site: visits out of window",
 }
 
 

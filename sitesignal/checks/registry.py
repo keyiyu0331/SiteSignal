@@ -22,6 +22,7 @@ _SITE_RULES = {
     "S3": "A site should not enter data far later than other sites. (Simulated operational data.)",
     "S4": "A site should not draw far more queries than other sites. (Simulated operational data.)",
     "S5": "A site should not change many values long after entry. (Simulated operational data.)",
+    "S6": "Visits outside the protocol window should not cluster at one site.",
 }
 
 
@@ -69,9 +70,10 @@ def run_checks(snap: Snapshot, checks: list[Check]) -> list[Candidate]:
     """Run every approved check. Returns candidates sorted by priority, highest first."""
     site.site_statistics(snap)
     out: list[Candidate] = []
-    for c in checks:
-        if c.status != "approved":
-            continue
+    approved = [c for c in checks if c.status == "approved"]
+    for c in approved:
+        if c.error_type == "S6":
+            continue            # needs the visit-date flags, so it runs last
         if c.kind == "standard":
             out += standard.DETECTORS[c.error_type](snap, c)
         elif c.kind == "protocol":
@@ -83,4 +85,7 @@ def run_checks(snap: Snapshot, checks: list[Check]) -> list[Candidate]:
         if c.id not in seen:
             seen.add(c.id)
             unique.append(c)
-    return unique
+    for c in approved:
+        if c.error_type == "S6":
+            unique += site.visit_pattern(snap, approved, [x for x in unique if x.error_type == "R4"], c)
+    return sorted(unique, key=lambda c: (-c.priority, c.id))

@@ -29,6 +29,9 @@ THRESHOLDS = {
     "S4_max_p": 0.001,
     "S5_min_late_edits_per_100": 5.0,
     "S5_min_ratio": 3.0,
+    "S6_min_patients": 5,             # patients at the site with a visit outside its window
+    "S6_min_ratio": 1.5,              # share of visits outside the window / other sites
+    "S6_max_p": 0.001,
 }
 SIMULATED = {"S3", "S4", "S5"}
 
@@ -177,4 +180,50 @@ def run(snap: Snapshot, check: Check) -> list[Candidate]:
                 id=candidate_id(etype, [row["RECID"]]), check_id=check.id, error_type=etype,
                 level="site", siteid=row["SITEID"], recids=[row["RECID"]], summary=summary,
                 facts=facts, priority=4.0 + float(strength)))
+    return out
+
+
+def visit_pattern(snap: Snapshot, checks: list[Check], r4: list[Candidate], check: Check) -> list[Candidate]:
+    """S6: sites where visits outside the protocol window cluster.
+
+    Needs the visit-date flags the approved R4 checks raised. Writes the counts into SITESTAT
+    so that a finding can cite them.
+    """
+    sv = snap["SV"]
+    checked = pd.Series(False, index=sv.index)
+    for c in checks:
+        if c.error_type == "R4":
+            visits = {str(v) for w in c.logic["windows"] for v in w["visits"]}
+            anchored = set(sv.loc[sv["VISITNUM"] == str(c.logic.get("anchor_visit", 3)), "USUBJID"])
+            checked |= sv["VISITNUM"].isin(visits) & sv["USUBJID"].isin(anchored)
+    if not r4 or not checked.any():
+        return []
+    n = sv[checked].groupby("SITEID").size()
+    late, patients = pd.Series([c.siteid for c in r4]).value_counts(), {}
+    for c in r4:
+        patients.setdefault(c.siteid, set()).add(c.usubjid)
+
+    T, total, total_late, out, stat = THRESHOLDS, int(n.sum()), len(r4), [], {}
+    for site_id in n.index:
+        b, a = int(n[site_id]), int(late.get(site_id, 0))
+        other_b, other_a = total - b, total_late - a
+        share, other = a / b, other_a / other_b if other_b else float("nan")
+        p = float(stats.fisher_exact([[a, b - a], [other_a, other_b - other_a]], "greater")[1])
+        n_pat = len(patients.get(site_id, ()))
+        stat[site_id] = {"VISITS_CHECKED": str(b), "VISITS_OUT_OF_WINDOW": str(a),
+                         "VISITS_OUT_OF_WINDOW_SHARE": _fmt(share),
+                         "VISITS_OUT_OF_WINDOW_SHARE_OTHER_SITES": _fmt(other),
+                         "SUBJECTS_OUT_OF_WINDOW": str(n_pat), "VISITS_OUT_OF_WINDOW_P": f"{p:.2g}"}
+        if n_pat >= T["S6_min_patients"] and share >= T["S6_min_ratio"] * other and p < T["S6_max_p"]:
+            recid = f"SITE:{site_id}"
+            out.append(Candidate(
+                id=candidate_id("S6", [recid]), check_id=check.id, error_type="S6", level="site", siteid=site_id,
+                recids=[recid], priority=4.0 + min(share, 1.0),
+                summary=f"At site {site_id}, {a} of {b} visits ({share:.0%}) took place outside the protocol "
+                        f"window, against {other:.0%} at all other sites. {n_pat} subjects are affected.",
+                facts={"share_ratio": round(share / other, 2) if other else None}))
+    table = snap.tables["SITESTAT"]
+    for col in next(iter(stat.values())):
+        table[col] = table["SITEID"].map(lambda s: stat.get(s, {}).get(col, ""))
+    snap.invalidate()
     return out

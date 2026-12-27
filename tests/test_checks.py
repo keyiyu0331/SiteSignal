@@ -187,3 +187,39 @@ def test_value_range_on_a_column_that_does_not_exist_is_refused_and_does_not_run
 def test_candidate_id_is_stable_across_runs(snap):
     set_value(snap, "DM", snap["DM"]["USUBJID"] == U, "AGE", "44")
     assert one(snap, "R5").id == one(snap, "R5").id
+
+
+# ---------------------------------------------------------------- S6: site visit pattern
+def _visit_pattern(snap, patients_per_site, late_at_701):
+    """Two sites with 9 clinic visits per patient; `late_at_701` patients of site 701 are always 10 days late."""
+    base, rows = pd.Timestamp("2013-01-10"), []
+    for site in ("701", "702"):
+        for n in range(patients_per_site):
+            u = f"01-{site}-1{n:03d}"
+            late = 10 if site == "701" and n < late_at_701 else 0
+            for vn, day in [(3, 1), (4, 14), (5, 28), (7, 42), (8, 56), (9, 84), (10, 112), (11, 140), (12, 168), (13, 182)]:
+                date = base + pd.Timedelta(days=day - 1 + (late if vn > 3 else 0))
+                rows.append(dict(USUBJID=u, SITEID=site, VISITNUM=str(vn), VISIT=f"V{vn}", VISITDY=str(day),
+                                 SVSTDTC=f"{date:%Y-%m-%d}", RECID=f"SV:{u}:{vn}"))
+    snap.tables["SV"] = pd.DataFrame(rows).astype(str)
+    snap.invalidate()
+    checks = [c for c in builtin_checks() + reference_protocol_checks() if c.error_type in ("R4", "S6")]
+    return [c for c in run_checks(snap, checks) if c.error_type == "S6"]
+
+
+def test_site_visit_pattern_thresholds(snap):
+    [c] = _visit_pattern(snap, 10, 5)
+    assert (c.siteid, c.level, c.recids) == ("701", "site", ["SITE:701"])
+    rec = snap.record("SITE:701")
+    assert (rec["VISITS_CHECKED"], rec["VISITS_OUT_OF_WINDOW"], rec["SUBJECTS_OUT_OF_WINDOW"]) == ("90", "45", "5")
+    assert rec["VISITS_OUT_OF_WINDOW_SHARE"] == "0.50" and "5 subjects" in c.summary
+
+
+def test_site_visit_pattern_needs_five_patients(snap):
+    assert _visit_pattern(snap, 10, 4) == []
+
+
+def test_site_visit_pattern_without_visit_flags_or_checks(snap):
+    assert _visit_pattern(snap, 10, 0) == []
+    s6 = [c for c in builtin_checks() if c.error_type == "S6"]
+    assert len(s6) == 1 and run_checks(snap, s6) == []
