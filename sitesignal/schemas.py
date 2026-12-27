@@ -74,6 +74,40 @@ class CriticVerdict(BaseModel):
     citations: list[Citation]
 
 
+class FlagAnswer(BaseModel):
+    flag: str
+    answer: Literal["ask", "record", "dismiss"]
+
+
+class GroupJudgment(BaseModel):
+    """Step 3 output for a group."""
+
+    answers: list[FlagAnswer]
+    explanation: str
+    citations: list[Citation]
+    draft_query: str
+
+
+class FlagVerdict(BaseModel):
+    flag: str
+    verdict: Literal["keep", "downgrade", "drop"]
+    reason: str
+    citations: list[Citation]
+
+
+class GroupCritique(BaseModel):
+    """Step 4 output for a group."""
+
+    verdicts: list[FlagVerdict]
+
+
+class QueryDraft(BaseModel):
+    """A query rewritten after flags left the group."""
+
+    draft_query: str
+    citations: list[Citation]
+
+
 class Finding(BaseModel):
     """A candidate after the LLM steps; what the reviewer sees."""
 
