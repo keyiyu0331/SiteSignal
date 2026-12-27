@@ -88,11 +88,15 @@ def cut(full: dict[str, pd.DataFrame], cut_date: pd.Timestamp, seed: int) -> Sna
         keep = df["USUBJID"].isin(subjects) & (to_dates(df[col]) <= cut_date)
         t[dom] = df[keep].reset_index(drop=True)
 
-    # Medications are re-collected at every visit; keep the latest row per medication.
-    cm = t["CM"]
-    cm = cm.assign(_d=to_dates(cm["CMDTC"])).sort_values(["USUBJID", "_d"])
-    cm = cm.drop_duplicates(["USUBJID", "CMSPID", "CMTRT", "CMSTDTC"], keep="last")
-    t["CM"] = cm.drop(columns="_d").sort_values("RECID").reset_index(drop=True)
+    # The pilot CRF re-collects ongoing medications and adverse events at every visit,
+    # which gives several rows for one medication or event. A snapshot holds one record
+    # per medication or event, in its latest collected state.
+    for dom, key in (("CM", ["USUBJID", "CMSPID", "CMTRT", "CMSTDTC"]),
+                     ("AE", ["USUBJID", "AETERM", "AESTDTC"])):
+        df = t[dom]
+        df = df.assign(_d=to_dates(df[dom + "DTC"]), _n=range(len(df))).sort_values(["USUBJID", "_d", "_n"])
+        df = df.drop_duplicates(key, keep="last").sort_values("_n")
+        t[dom] = df.drop(columns=["_d", "_n"]).reset_index(drop=True)
 
     for dom, end in {"AE": "AEENDTC", "CM": "CMENDTC", "EX": "EXENDTC", "SV": "SVENDTC"}.items():
         df = t[dom]
