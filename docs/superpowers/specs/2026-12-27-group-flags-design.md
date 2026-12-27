@@ -64,6 +64,9 @@ A patient with both small and larger deviations keeps all of them in the patient
 whole pattern. Example: patient 01-710-1408 was 5 to 7 days late at all nine visits, which suggests one cause,
 possibly a wrong Baseline date.
 
+Rules 2 and 3 look at **all** of a patient's visit-date flags, including ones already decided. So a small
+deviation left over from a patient with larger ones never slips into the small-deviations group on a later run.
+
 Measured on the rules-only results:
 
 | Case | Flags | Small-deviation flags closed in bulk | Visit groups per patient | Odd ones out | Other groups | Total groups |
@@ -100,6 +103,11 @@ Code then:
 The critic runs once per group, only when at least one flag is "ask". It gives a verdict per flag. Existing
 rules stay: a drop needs a confirmed citation, and a failed critic call changes nothing.
 
+**When flags leave a group after its query was written** (the critic drops one, or the reviewer unticks one),
+the text could still mention them. If the critic drops a flag, code asks the LLM once more for a query covering the
+remaining flags. If the reviewer unticks one, "Send query" stays disabled until they edit the text or press
+"Redraft", which makes one LLM call. A redraft goes through the same citation check.
+
 There is no per-type limit. Before a run, the app shows how many groups will go to the LLM and an estimated
 cost. An optional overall limit remains for testing; groups beyond it are labelled "not reviewed by the LLM".
 If the LLM is off, grouping still happens and groups carry rule-written text.
@@ -119,10 +127,10 @@ The queue lists groups instead of flags, with a counter: "210 of 472 flags decid
 ```
   120 of 356 flags decided                                         [ Open groups v ]
 
-  [ ] Small visit deviations     26 patients, 44 flags   Record all, no query   [Review list]
-  [ ] 01-710-1408  Visit dates   9 flags                 Ask the site: 1 query
-  [ ] 01-705-1393  Visit dates   1 flag, odd one out     Ask the site: 1 query
-  [ ] 01-715-1085  Lab, no event 1 flag        (safety)  Ask the site: 1 query
+  Small visit deviations     26 patients, 44 flags   Record all, no query   [Record all] [Review list]
+  01-710-1408  Visit dates   9 flags                 Ask the site: 1 query  [Open]
+  01-705-1393  Visit dates   1 flag, odd one out     Ask the site: 1 query  [Open]
+  01-715-1085  Lab, no event 1 flag        (safety)  Ask the site: 1 query  [Open]
 ```
 
 Opening a group shows its flags in one table with the LLM's answer for each, the explanation, the evidence,
@@ -131,7 +139,13 @@ the editable query and the trace. The reviewer can:
 - **Send query:** queues the query for the ticked flags;
 - **Record as deviation:** writes the ticked flags to the deviation log (visit-date flags only);
 - **Close, no action:** needs a reason;
-- untick a flag to leave it undecided.
+- untick a flag to leave it undecided;
+- **Review separately** (small deviations only): moves the ticked flags into a group per patient, with
+  rule-written text and an optional "Ask the LLM" button. The move is remembered on later runs. This is how a
+  suspected typing error of 1 or 2 days gets its own query. A query never covers more than one patient.
+
+Every other action applies to one opened group. Any check type not named in this document, including new protocol
+checks the LLM proposes, is treated as never closed in bulk.
 
 Decisions are stored per flag, with the group's query or reason. A flag is **decided** once a person has done one
 of the above, or it was closed in an earlier run. The LLM dismissing a flag, or the critic dropping it, does not
@@ -148,7 +162,8 @@ approved it and when).
 
 - Decided flags are not regrouped and cost no LLM call. A new flag for the same patient forms a new group, with
   the earlier ones shown as context.
-- An undecided group whose flags and records have not changed keeps its stored LLM result.
+- Re-running the same snapshot keeps the stored LLM result of an undecided group if everything the LLM was shown
+  is unchanged. A new snapshot always gets fresh LLM results; only reviewer decisions carry over.
 - Run databases from before this change are not converted. The app says so and asks for a new run; it does not
   delete them.
 
