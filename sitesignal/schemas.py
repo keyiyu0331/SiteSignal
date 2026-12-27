@@ -92,6 +92,26 @@ class Finding(BaseModel):
                     "suppressed"] = "open"
 
 
+class Group(BaseModel):
+    """Flags reviewed together. What the flags share lives here: explanation, citations, query."""
+
+    id: str
+    kind: Literal["small_deviations", "patient", "odd_one_out", "separated", "site"]
+    error_type: str
+    usubjid: str | None = None                  # None for small deviations and site groups
+    siteid: str = ""
+    flag_ids: list[str]                         # highest priority first
+    priority: float
+    explanation: str = ""
+    citations: list[Citation] = Field(default_factory=list)
+    draft_query: str = ""
+    query_covers: list[str] = Field(default_factory=list)  # flags the draft query is about
+    explained_by: Literal["llm", "rule"] = "rule"
+    manual_review: bool = False
+    citation_errors: list[str] = Field(default_factory=list)
+    not_reviewed: bool = False                  # left out by the overall limit
+
+
 def candidate_id(error_type: str, recids: list[str]) -> str:
     """Stable ID: the same issue on the same records gets the same ID in every snapshot."""
     key = error_type + "|" + "|".join(sorted(recids))
