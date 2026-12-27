@@ -22,7 +22,8 @@ A monitor should be able to open SiteSignal, work through a manageable list, and
 1. Every flag belongs to exactly one group, and every group that needs judgment is read by the LLM. The
    20-per-type limit goes away.
 2. A group about one patient gets one query, not one query per flag.
-3. Small visit-date deviations can be closed in bulk without a query.
+3. Visit-date deviations with nothing to ask can be closed in bulk without a query: the small ones, and the
+   larger ones the LLM read and found nothing to ask about.
 4. The app shows how many flags have a decision and how many are left.
 
 ## Non-goals
@@ -93,6 +94,11 @@ records. It returns:
 - one explanation of the whole group, with citations;
 - one query covering all "ask" flags, or none.
 
+**When a visit-date flag is "ask"** (decided by the author): only when something suggests an error in the data.
+That means the date looks mistyped, the visit is far from the patient's usual pattern, or all visits are shifted by
+a similar amount. An ordinary late visit, such as one visit 6 days late with nothing else unusual, is "record". The
+trade-off is that the reason for an ordinary late visit is not collected.
+
 Code then:
 
 - confirms every flag in the group got exactly one answer, and that "record" was used only where allowed. A
@@ -112,6 +118,12 @@ There is no per-type limit. Before a run, the app shows how many groups will go 
 cost. An optional overall limit remains for testing; groups beyond it are labelled "not reviewed by the LLM".
 If the LLM is off, grouping still happens and groups carry rule-written text.
 
+**Visit groups with nothing to ask** (decided by the author): patient groups where the LLM answered "record" for every
+flag appear together as one line, "LLM found nothing to ask", with each patient's flags and the LLM's reason behind
+it. One approval writes them all to the deviation log. A group stays out of this line, and is opened on its own, if it
+has any "ask" or "dismiss" answer, is an odd one out, is marked for manual review, or was not read by the LLM. The
+trade-off is that the reviewer relies on the LLM for visits they did not open.
+
 ## Site patterns
 
 When visits outside the window cluster at one site, code adds one site-level flag for the monitoring lead: at
@@ -128,6 +140,7 @@ The queue lists groups instead of flags, with a counter: "210 of 472 flags decid
   120 of 356 flags decided                                         [ Open groups v ]
 
   Small visit deviations     26 patients, 44 flags   Record all, no query   [Record all] [Review list]
+  LLM found nothing to ask   (n) patients, (n) flags Record all, no query   [Record all] [Review list]
   01-710-1408  Visit dates   9 flags                 Ask the site: 1 query  [Open]
   01-705-1393  Visit dates   1 flag, odd one out     Ask the site: 1 query  [Open]
   01-715-1085  Lab, no event 1 flag        (safety)  Ask the site: 1 query  [Open]
@@ -140,11 +153,11 @@ the editable query and the trace. The reviewer can:
 - **Record as deviation:** writes the ticked flags to the deviation log (visit-date flags only);
 - **Close, no action:** needs a reason;
 - untick a flag to leave it undecided;
-- **Review separately** (small deviations only): moves the ticked flags into a group per patient, with
-  rule-written text and an optional "Ask the LLM" button. The move is remembered on later runs. This is how a
+- **Review separately** (from either bulk line): moves the ticked flags into a group per patient, with
+  rule-written text (or the LLM's, if it read them) and an optional "Ask the LLM" button. The move is remembered on later runs. This is how a
   suspected typing error of 1 or 2 days gets its own query. A query never covers more than one patient.
 
-Every other action applies to one opened group. Any check type not named in this document, including new protocol
+Apart from the two "Record all" lines, every action applies to one opened group. Any check type not named in this document, including new protocol
 checks the LLM proposes, is treated as never closed in bulk.
 
 Decisions are stored per flag, with the group's query or reason. A flag is **decided** once a person has done one
@@ -172,9 +185,11 @@ approved it and when).
 - Scoring stays per flag. "Ask" and "record" count as reported; "dismiss" and a confirmed critic drop do not.
   Small-deviation flags count as reported, because they are shown and logged.
 - Before and after are compared on month 18 seed 1 and month 24 seed 2: planted errors found, false alarms,
-  look-alikes flagged, fallback rate, number of queries, cost.
+  look-alikes flagged, fallback rate, number of queries, number of items the reviewer must open, cost.
 - It must not find fewer planted errors than the first live run (16 of 17 in both cases) or raise more false
   alarms (0).
+- Reported separately: how many planted visit-date errors ended as "record" instead of "ask". Scoring counts both as
+  found, so this shows whether the bulk line hides real errors.
 - New prompt versions are `judge_v2` and `critic_v2`; the change is recorded in `docs/llm_configuration.md`.
 
 ## Constraints
