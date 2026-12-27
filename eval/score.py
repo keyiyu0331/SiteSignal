@@ -25,12 +25,13 @@ import json
 from pathlib import Path
 
 from sitesignal.checks.registry import run_checks
+from sitesignal.checks.site import rebuild_statistics
 from sitesignal.citation import check_citations
 from sitesignal.data.snapshot import Snapshot
 from sitesignal.review import bulk_line, flags_by_group, undecided
 from sitesignal.schemas import ERROR_TYPES, Finding
 from sitesignal.store import OldRunError, Store
-from sitesignal.workspace import default_run_dir
+from sitesignal.workspace import default_run_dir, visit_flags
 
 REPORTED = {"open", "accepted", "recorded"}
 NOT_SCORED = {"S6"}
@@ -61,8 +62,7 @@ def score(snapshot_dir: Path, run_dir: Path | None = None) -> dict:
             injected_sites[e["type"]].add(e["siteid"])
 
     snap = Snapshot.load(snapshot_dir / "data")
-    from sitesignal.checks.site import site_statistics
-    site_statistics(snap)
+    rebuild_statistics(snap, store.checks(), visit_flags(store))
 
     found: dict[str, bool] = {e["id"]: False for e in positives}
     raised: dict[str, bool] = {e["id"]: False for e in positives}   # raised by the rules at all

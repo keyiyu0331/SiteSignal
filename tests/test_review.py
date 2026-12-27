@@ -219,3 +219,25 @@ def test_an_approved_query_survives_switching_its_check_off(snap, store):
     review.send_query(store, g.id, g.flag_ids, g.draft_query, "K. Yu")
     pipeline.run(snap, [c for c in CHECKS if c.error_type != "R4"], store, None)
     assert [r["subject"] for r in review.query_rows(store)] == [U]
+
+
+@pytest.mark.parametrize("kind, answers, kw, text", [
+    ("patient", ["ask", "record"], {}, "Ask the site: 1 query"),
+    ("patient", ["record", "dismiss"], {}, "Nothing to ask"),
+    ("patient", ["dismiss", "dismiss"], {}, "LLM suggests dismissing"),
+    ("patient", None, {"manual_review": True}, "Manual review"),
+    ("patient", None, {"llm": False, "not_reviewed": True}, "Not reviewed by the LLM"),
+    ("patient", None, {"llm": False}, "Rule-written"),
+])
+def test_suggestion(store, kind, answers, kw, text):
+    g = put(store, kind, [r4("A", 9, 13), r4("A", 8, 12)], answers, **kw)
+    assert review.suggestion(g, [store.finding(i) for i in g.flag_ids]) == text
+
+
+def test_suggestion_ignores_decided_flags_and_names_the_lead_for_sites(store):
+    a, b = r4("A", 9, 13), r4("A", 5, 9)
+    g = put(store, "patient", [a, b], ["ask", "record"])
+    review.send_query(store, g.id, [a.id], "Please confirm.", "K. Yu")
+    assert review.suggestion(g, [store.finding(i) for i in g.flag_ids]) == "Nothing to ask"
+    s = put(store, "site", [flag("S1", "701", level="site")], ["ask"])
+    assert review.suggestion(s, [store.finding(i) for i in s.flag_ids]) == "Note to the monitoring lead"

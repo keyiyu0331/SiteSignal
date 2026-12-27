@@ -2,11 +2,12 @@
 
     streamlit run app/streamlit_app.py
 
-Pages follow the workflow: approve checks -> run -> review findings -> export queries.
+Pages follow the workflow: approve checks -> run -> decide every flag, in groups -> export.
+The rules about what a reviewer may do are in sitesignal/review.py; this file only draws.
 """
 from __future__ import annotations
 
-import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,20 +15,18 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from sitesignal import review
 from sitesignal.checks.protocol import validate_logic
 from sitesignal.checks.site import SIMULATED, THRESHOLDS
+from sitesignal.grouping import SMALL_DAYS
 from sitesignal.llm import client as llm_client
 from sitesignal.llm.propose_checks import can_approve
-from sitesignal.schemas import ERROR_TYPES, Check, Finding
+from sitesignal.review import undecided
+from sitesignal.schemas import DECIDED, ERROR_TYPES, Finding, Group
 from sitesignal.workspace import Workspace
 
 st.set_page_config(page_title="SiteSignal", page_icon=":material/monitoring:", layout="wide")
 
-STATUS_LABEL = {
-    "open": "Open", "accepted": "Accepted (query queued)", "rejected": "Rejected",
-    "not_issue": "Not an issue (LLM)", "dropped_by_critic": "Dropped by critic",
-    "suppressed": "Rejected earlier",
-}
 HAS_KEY = bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
@@ -39,18 +38,13 @@ def snapshot_dirs() -> list[Path]:
 
 @st.cache_resource(show_spinner="Loading snapshot...")
 def workspace(path: str) -> Workspace:
-    ws = Workspace(path)
-    if "SITESTAT" not in ws.snap.tables:
-        from sitesignal.checks.site import site_statistics
-        site_statistics(ws.snap)
-    return ws
+    return Workspace(path)
 
 
-def go(page: str, finding_id: str | None = None) -> None:
+def go(page: str, **state) -> None:
     st.session_state["goto"] = page  # applied before the page selector is drawn on the next run
     st.session_state["nonce"] = st.session_state.get("nonce", 0) + 1  # clears table selections
-    if finding_id:
-        st.session_state["finding_id"] = finding_id
+    st.session_state.update(state)
     st.rerun()
 
 
@@ -65,7 +59,7 @@ with st.sidebar:
     ws = workspace(str(choice))
     reviewer = st.text_input("Reviewer", value=st.session_state.get("reviewer", "K. Yu"))
     st.session_state["reviewer"] = reviewer
-    pages = ["Study setup", "Findings queue", "Finding detail", "Site overview", "Export and audit trail"]
+    pages = ["Study setup", "Review queue", "Review list", "Group", "Site overview", "Export and audit trail"]
     if "goto" in st.session_state:
         st.session_state["page"] = st.session_state.pop("goto")
     page = st.radio("Page", pages, key="page")
@@ -98,34 +92,6 @@ def record_table(recids: list[str], cited: dict[str, set[str]] | None = None) ->
 
         st.caption(f"{table}  ({len(df)} record{'s' if len(df) != 1 else ''})")
         st.dataframe(df.style.apply(mark, axis=1), hide_index=True, width="stretch")
-
-
-def badges(f: Finding) -> str:
-    out = [f":blue-badge[{STATUS_LABEL[f.status]}]"]
-    out.append(":green-badge[Explained by LLM]" if f.explained_by == "llm" else ":gray-badge[Rule-written text]")
-    if f.manual_review:
-        out.append(":red-badge[Manual review: citation check failed twice]")
-    if f.critic_verdict not in ("not_run",):
-        colour = {"keep": "green", "downgrade": "orange", "drop": "red", "rejected": "orange"}[f.critic_verdict]
-        label = {"keep": "Critic: keep", "downgrade": "Critic: downgrade", "drop": "Critic: drop",
-                 "rejected": "Critic verdict rejected by citation check"}[f.critic_verdict]
-        out.append(f":{colour}-badge[{label}]")
-    if f.candidate.error_type in SIMULATED:
-        out.append(":violet-badge[Simulated operational data]")
-    return " ".join(out)
-
-
-def findings_frame(items: list[Finding]) -> pd.DataFrame:
-    return pd.DataFrame([{
-        "ID": f.candidate.id, "Priority": round(f.candidate.priority, 2),
-        "Type": f"{f.candidate.error_type} {ERROR_TYPES.get(f.candidate.error_type, '')}",
-        "Site": f.candidate.siteid, "Subject": f.candidate.usubjid or "(site level)",
-        "Status": STATUS_LABEL[f.status],
-        "Text by": "LLM" if f.explained_by == "llm" else "Rule",
-        "Critic": f.critic_verdict.replace("_", " "),
-        "Manual review": f.manual_review,
-        "Summary": f.explanation or f.candidate.summary,
-    } for f in items])
 
 
 # ---------------------------------------------------------------------------- pages
@@ -203,129 +169,331 @@ def page_setup() -> None:
     pending = [c for c in store.checks() if c.status == "proposed"]
     st.write(f"**{len(approved)}** checks approved"
              + (f", **{len(pending)}** still waiting for a decision (they will not run)." if pending else "."))
-    k1, k2, k3 = st.columns([2, 2, 3])
+    if ws.old_run_dir:
+        st.info(f"Results in `{ws.old_run_dir}` were made by an earlier version and are not shown. "
+                "Run the checks again; the old files are kept.")
+    k1, k2, _ = st.columns([2, 2, 3])
     use_llm = k1.toggle("Use the LLM steps (judge, citation check, critic)", value=HAS_KEY, disabled=not HAS_KEY)
-    cap = k2.number_input("LLM-reviewed candidates per check type", 1, 500, 20,
-                          help="Highest priority first. The rest keep the rule-written text.")
+    limit = k2.number_input("Overall limit (testing)", 0, 5000, 0,
+                            help="Groups sent to the LLM, highest priority first. 0 means no limit.")
+    if approved:
+        p = preview()
+        st.write(f"**{p.flags} flags in {p.groups} groups.** "
+                 + (f"{p.llm_groups} groups go to the LLM, about ${p.dollars:.2f}"
+                    + (f" without the limit of {limit}." if limit else ".") if use_llm else "No LLM call will be made."))
     if st.button("Run approved checks on this snapshot", type="primary", disabled=not approved):
         bar = st.progress(0.0, "Detecting...")
-        result = ws.run(ws.llm() if use_llm else None, max_llm_per_type=int(cap),
-                        progress=lambda d, t: bar.progress(d / max(t, 1), f"{d} of {t} candidates"))
+        ws.run(ws.llm() if use_llm else None, max_llm_groups=int(limit) or None,
+               progress=lambda d, t: bar.progress(d / max(t, 1), f"{d} of {t} groups reviewed"))
         bar.empty()
-        st.success(f"{len(result)} findings stored.")
-        go("Findings queue")
+        go("Review queue")
+
+
+def preview():
+    """Detection takes a few seconds, so keep the result until something it depends on changes."""
+    key = (str(ws.run_dir.resolve()), [c.model_dump_json() for c in store.checks()], len(store.decisions()),
+           len(store.separated()), store.result_count())
+    if st.session_state.get("preview_key") != key:
+        with st.spinner("Counting flags..."):
+            st.session_state["preview"] = ws.preview()
+        st.session_state["preview_key"] = key
+    return st.session_state["preview"]
+
+
+# ---------------------------------------------------------------------------- review pages
+def type_name(etype: str) -> str:
+    return f"{etype} {ERROR_TYPES.get(etype, '')}".strip()
+
+
+def unit_name(g: Group) -> str:
+    return g.usubjid or f"Site {g.siteid}"
+
+
+def finish(message: str, group_id: str | None = None) -> None:
+    """After an action: stay on the group while it has undecided flags, else return to the queue."""
+    st.session_state["flash"] = message
+    if group_id and undecided(review.flags_by_group(store).get(group_id, [])):
+        st.rerun()
+    go("Review queue")
+
+
+def attempt(action, *args, **kw):
+    """Run a reviewer action; a refused one (for example, on an outdated page) is shown, not raised."""
+    try:
+        return action(*args, **kw)
+    except ValueError as e:
+        st.error(str(e))
+        st.stop()
 
 
 def page_queue() -> None:
-    st.header("Findings queue")
+    st.header("Review queue")
     if not findings:
-        st.info("No findings yet. Approve checks and run them on the Study setup page.")
+        st.info("No flags yet. Approve checks and run them on the Study setup page.")
         return
-    counts = pd.Series([f.status for f in findings]).value_counts()
-    cols = st.columns(6)
-    for col, (label, key) in zip(cols, [("Open", "open"), ("Accepted", "accepted"), ("Rejected", "rejected"),
-                                        ("Not an issue (LLM)", "not_issue"),
-                                        ("Dropped by critic", "dropped_by_critic")]):
-        col.metric(label, int(counts.get(key, 0)))
-    cols[5].metric("Need manual review", sum(f.manual_review for f in findings))
+    decided, total = review.progress(store)
+    st.markdown(f"**{decided} of {total} flags decided**")
+    st.progress(decided / total)
 
-    f1, f2, f3, f4 = st.columns([2, 2, 1, 2])
-    statuses = f1.multiselect("Status", list(STATUS_LABEL), default=["open"], format_func=STATUS_LABEL.get)
-    types = f2.multiselect("Check type", sorted({f.candidate.error_type for f in findings}),
-                           format_func=lambda t: f"{t} {ERROR_TYPES.get(t, '')}")
-    sites = f3.multiselect("Site", sorted({f.candidate.siteid for f in findings}))
-    text = f4.text_input("Search subject or text")
-    shown = [f for f in findings
-             if (not statuses or f.status in statuses) and (not types or f.candidate.error_type in types)
-             and (not sites or f.candidate.siteid in sites)
-             and (not text or text.lower() in (f.candidate.usubjid or "").lower()
-                  or text.lower() in (f.explanation + f.candidate.summary).lower())]
-    st.caption(f"{len(shown)} of {len(findings)} findings, highest priority first. "
-               "Findings the LLM judged not an issue or the critic dropped stay visible under their status. "
-               "Select a row to open it.")
-    if not shown:
+    show = st.radio("Show", ["To decide", "Decided"], horizontal=True, label_visibility="collapsed")
+    f1, f2, f3 = st.columns([2, 1, 2])
+    types = f1.multiselect("Check type", sorted({f.candidate.error_type for f in findings}), format_func=type_name)
+    sites = f2.multiselect("Site", sorted({f.candidate.siteid for f in findings}))
+    text = f3.text_input("Search subject or text").strip().lower()
+    if show == "Decided":
+        queue_decided(types, sites, text)
         return
-    df = findings_frame(shown)
-    event = st.dataframe(df.drop(columns="ID"), hide_index=True, width="stretch", height=560,
-                         on_select="rerun", selection_mode="single-row", key=f"queue-table-{st.session_state.get('nonce', 0)}",
-                         column_config={"Summary": st.column_config.TextColumn(width="large")})
+
+    by_group, groups = review.flags_by_group(store), store.groups()
+    filtered = bool(types or sites or text)
+    if not filtered:
+        for line, title in review.LINES.items():
+            members = review.line_members(store, line)
+            if members:
+                bulk_row(line, title, [f for _, fs in members for f in fs])
+    rows = []
+    for g in groups:
+        fs = by_group.get(g.id, [])
+        todo = undecided(fs)
+        if not todo or (review.bulk_line(g, fs) and not (filtered and g.kind != "small_deviations")):
+            continue
+        if ((types and g.error_type not in types) or (sites and g.siteid not in sites)
+                or (text and text not in (g.usubjid or "").lower() and text not in g.explanation.lower())):
+            continue
+        rows.append({"id": g.id, "Subject or site": unit_name(g), "Check type": type_name(g.error_type),
+                     "Flags": len(todo), "Suggestion": review.suggestion(g, fs),
+                     "Note": {"odd_one_out": "Odd one out", "separated": "Pulled out by reviewer"}.get(g.kind, ""),
+                     "Summary": g.explanation.replace("\n", " ")})
+    st.markdown("##### Open one by one")
+    if not rows:
+        st.caption("Nothing left to open." if not filtered else "Nothing matches the filters.")
+        return
+    st.caption(f"{len(rows)} groups, highest priority first. Select a row to open it."
+               + (" While a filter is on, the bulk lines are hidden; small visit deviations are listed only there."
+                  if filtered else ""))
+    df = pd.DataFrame(rows)
+    event = st.dataframe(df.drop(columns="id"), hide_index=True, width="stretch", height=520,
+                         on_select="rerun", selection_mode="single-row",
+                         key=f"queue-{st.session_state.get('nonce', 0)}",
+                         column_config={"Suggestion": st.column_config.TextColumn(width=170),
+                                        "Note": st.column_config.TextColumn(width=130),
+                                        "Summary": st.column_config.TextColumn(width="large")})
     if event.selection.rows:
-        go("Finding detail", df.iloc[event.selection.rows[0]]["ID"])
+        go("Group", group_id=df.iloc[event.selection.rows[0]]["id"])
 
 
-def page_detail() -> None:
-    st.header("Finding detail")
-    fid = st.session_state.get("finding_id")
-    f = store.finding(fid) if fid else None
-    if f is None:
-        st.info("Select a finding in the Findings queue.")
+def bulk_row(line: str, title: str, flags: list[Finding]) -> None:
+    with st.container(border=True):
+        a, b, c = st.columns([5, 1, 1], vertical_alignment="center")
+        why = (f"Each visit is at most {SMALL_DAYS} days outside its window, for every flagged visit of the patient. "
+               "The LLM did not read these." if line == "small"
+               else "The LLM read each patient's visit dates and found nothing that suggests an error.")
+        a.markdown(f"**{title}** · {len({f.candidate.usubjid for f in flags})} patients, {len(flags)} flags  \n{why}")
+        if b.button("Record all", key=f"all-{line}", type="primary",
+                    help="Writes every flag to the deviation log. No query is sent. You can reopen a flag later."):
+            n = attempt(review.record_line, store, line, reviewer)
+            finish(f"{n} visits recorded as deviations.")
+        if c.button("Review list", key=f"list-{line}"):
+            go("Review list", line=line)
+
+
+def queue_decided(types, sites, text) -> None:
+    label = {"accepted": "Query queued", "recorded": "Recorded as deviation", "rejected": "Closed, no action",
+             "suppressed": "Closed in an earlier run"}
+    last = store.latest_decisions()
+    rows = [{"id": f.candidate.id, "Subject or site": f.candidate.usubjid or f"Site {f.candidate.siteid}",
+             "Check type": type_name(f.candidate.error_type), "Decision": label[f.status],
+             "By": last.get(f.candidate.id, {}).get("reviewer", ""),
+             "Reason": last.get(f.candidate.id, {}).get("reason", ""), "Flag": f.candidate.summary}
+            for f in findings if f.status in DECIDED
+            and (not types or f.candidate.error_type in types) and (not sites or f.candidate.siteid in sites)
+            and (not text or text in (f.candidate.usubjid or "").lower() or text in f.candidate.summary.lower())]
+    if not rows:
+        st.caption("No decided flags to show.")
         return
-    c = f.candidate
+    df = pd.DataFrame(rows)
+    event = st.dataframe(df.drop(columns="id"), hide_index=True, width="stretch", height=520, on_select="rerun",
+                         selection_mode="multi-row", key=f"decided-{st.session_state.get('nonce', 0)}")
+    picked = [df.iloc[i]["id"] for i in event.selection.rows]
+    if st.button(f"Reopen selected ({len(picked)})", disabled=not picked):
+        for i in picked:
+            attempt(review.reopen, store, i, reviewer)
+        finish(f"{len(picked)} flags reopened.")
+
+
+def page_list() -> None:
+    st.header("Review list")
+    line = st.session_state.get("line")
+    members = review.line_members(store, line) if line else []
+    if not members:
+        st.info("Nothing in this list. Open it from the Review queue.")
+        return
     if st.button("Back to queue", icon=":material/arrow_back:"):
-        go("Findings queue")
-    st.subheader(f"{c.error_type} · {ERROR_TYPES.get(c.error_type, '')}")
-    st.markdown(f"**{'Site ' + c.siteid if c.level == 'site' else 'Subject ' + (c.usubjid or '')}**"
-                + (f" · site {c.siteid}" if c.level != "site" else "") + f" · `{c.id}`")
-    st.markdown(badges(f))
+        go("Review queue")
+    st.subheader(review.LINES[line])
+    st.caption("Tick a visit to pull it out, for example if its date looks mistyped. It then gets its own group, "
+               "where you can write a query.")
+    rows = [{"Pull out": False, "id": f.candidate.id, "Subject": f.candidate.usubjid, "Site": f.candidate.siteid,
+             "Visit date": f.candidate.summary, "Days from plan": f.candidate.facts["days_from_planned"],
+             "Allowed": f.candidate.facts["window_days"],
+             **({"LLM's reason": g.explanation} if line == "nothing_to_ask" else {})}
+            for g, fs in sorted(members, key=lambda m: m[0].usubjid or "")
+            for f in sorted(fs, key=lambda f: (f.candidate.usubjid, f.candidate.recids[0]))]
+    df = pd.DataFrame(rows)
+    edited = st.data_editor(df, hide_index=True, width="stretch", height=560, disabled=list(df.columns[1:]),
+                            key=f"list-{line}-{st.session_state.get('nonce', 0)}",
+                            column_config={"id": None, "Visit date": st.column_config.TextColumn(width="large"),
+                                           "LLM's reason": st.column_config.TextColumn(width="large")})
+    picked = list(edited.loc[edited["Pull out"], "id"])
+    a, b, _ = st.columns([2, 2, 4])
+    if a.button(f"Review separately ({len(picked)})", disabled=not picked):
+        attempt(review.separate, store, picked, reviewer)
+        finish(f"{len(picked)} visits moved to the list below, one group per patient.")
+    if b.button("Record all", type="primary", disabled=bool(picked),
+                help="Pull out the ticked visits first, or untick them." if picked else None):
+        n = attempt(review.record_line, store, line, reviewer)
+        finish(f"{n} visits recorded as deviations.")
+
+
+def flag_note(f: Finding) -> str:
+    out = []
+    if f.status in DECIDED:
+        out.append(":green-badge[" + {"accepted": "Query queued", "recorded": "Recorded"}.get(f.status, "Closed") + "]")
+    if f.answer:
+        colour, label = {"ask": ("orange", "LLM: ask the site"), "record": ("blue", "LLM: nothing to ask"),
+                         "dismiss": ("gray", "LLM: dismiss")}[f.answer]
+        out.append(f":{colour}-badge[{label}]")
+    if f.critic_verdict != "not_run":
+        out.append({"keep": ":green-badge[Critic: keep]", "downgrade": ":orange-badge[Critic: less serious]",
+                    "drop": ":red-badge[Critic: drop]",
+                    "rejected": ":orange-badge[Critic's verdict not confirmed, ignored]"}[f.critic_verdict])
+    return " ".join(out)
+
+
+def page_group() -> None:
+    st.header("Group")
+    g = store.group(st.session_state.get("group_id") or "")
+    if g is None or g.kind == "small_deviations":
+        st.info("Select a group in the Review queue.")
+        return
+    if st.button("Back to queue", icon=":material/arrow_back:"):
+        go("Review queue")
+    flags = [store.finding(i) for i in g.flag_ids]
+    if g.error_type == "R4":   # visits in date order
+        flags.sort(key=lambda f: (snap.record(f.candidate.recids[0]) or {}).get("SVSTDTC", ""))
+    todo = undecided(flags)
+    st.subheader(f"{unit_name(g)} · {type_name(g.error_type)}")
+    tags = [":green-badge[Explained by LLM]" if g.explained_by == "llm" else ":gray-badge[Rule-written text]"]
+    if g.kind == "odd_one_out":
+        tags.append(":orange-badge[Odd one out: far from this patient's other visits]")
+    if g.kind == "separated":
+        tags.append(":blue-badge[Pulled out by reviewer]")
+    if g.manual_review:
+        tags.append(":red-badge[Manual review]")
+    if g.not_reviewed:
+        tags.append(":orange-badge[Not reviewed by the LLM]")
+    if g.error_type in SIMULATED:
+        tags.append(":violet-badge[Simulated operational data]")
+    st.markdown(" ".join(tags) + (f" · site {g.siteid}" if g.usubjid else ""))
+    if g.manual_review:
+        st.error("The LLM's text failed the checks on two attempts and was replaced by rule-written text. "
+                 "Problems found: " + " | ".join(g.citation_errors))
 
     left, right = st.columns([3, 2])
     with left:
+        st.markdown(f"##### Flags ({len(flags)})")
+        # Ticked at first: what the LLM wants to ask, or everything if it asked nothing useful here.
+        asked = {f.candidate.id for f in todo if f.answer == "ask" and f.status == "open"}
+        everything = g.kind == "separated" or all(f.answer is None for f in flags) or not asked
+        ticked = []
+        for f in flags:
+            fid = f.candidate.id
+            tick, body, undo = st.columns([1, 13, 3])
+            note = f"  \nSecond review: {f.critic_reason}" if f.critic_reason else ""
+            body.markdown(f"{f.candidate.summary}  \n{flag_note(f)}{note}")
+            if f.status in DECIDED:
+                if undo.button("Reopen", key=f"reopen-{fid}"):
+                    attempt(review.reopen, store, fid, reviewer)
+                    st.rerun()
+            elif tick.checkbox(f.candidate.summary, value=everything or fid in asked, key=f"tick-{g.id}-{fid}",
+                               label_visibility="collapsed"):
+                ticked.append(fid)
         st.markdown("##### What was found")
-        st.write(f.explanation or c.summary)
-        if f.explained_by == "llm":
-            with st.expander("Rule-written summary (from the check itself)"):
-                st.write(c.summary)
-        if f.manual_review:
-            st.error("The LLM's citations could not be confirmed on two attempts, so its text was discarded. "
-                     "The text shown is written by the rule. Problems found: " + " | ".join(f.citation_errors))
-        if f.critic_verdict != "not_run":
-            st.markdown("##### Second review (critic)")
-            st.write(f.critic_reason)
-            if f.critic_verdict == "rejected":
-                st.warning("The critic's verdict cited records that could not be confirmed, so it was not applied.")
-
+        st.write(g.explanation.replace("\n", "  \n"))
         st.markdown("##### Evidence")
         cited: dict[str, set[str]] = {}
-        for cit in list(f.citations) + list(f.critic_citations):
+        for cit in [*g.citations, *(c for f in flags for c in f.critic_citations)]:
             cited.setdefault(cit.recid, set()).add(cit.field)
-        st.caption("Records this finding is about. Highlighted cells are the fields cited; each was "
-                   "confirmed against the data by code.")
-        record_table(c.recids[:12], cited)
-        extra = [r for r in cited if r not in c.recids]
+        st.caption("Records these flags are about. Highlighted cells are the fields cited; code compared each "
+                   "with the data.")
+        recids = list(dict.fromkeys(r for f in flags for r in f.candidate.recids))
+        record_table(recids, cited)
+        extra = [r for r in cited if r not in recids]
         if extra:
             st.caption("Other records cited")
             record_table(extra, cited)
-        if c.facts:
-            st.caption("Computed by code")
-            st.json(c.facts, expanded=False)
+        with st.expander("Computed by code"):
+            st.json([{"flag": f.candidate.summary, **f.candidate.facts} for f in flags], expanded=False)
 
     with right:
-        st.markdown("##### Query to the site")
-        if f.status == "not_issue":
-            st.info("The LLM judged this not an issue, so no query was drafted. You can still raise one.")
-        query = st.text_area("Draft (editable)", f.draft_query, height=200, key=f"q-{c.id}")
-        reason = st.text_input("Reason (required to reject)", key=f"r-{c.id}")
-        a, b, d = st.columns(3)
-        if a.button("Accept", type="primary", disabled=not query.strip() or f.status == "accepted",
-                    help="Queues the query for export to the EDC system. Nothing is sent to the site."):
-            store.decide(c.id, "accepted", reviewer, query_text=query.strip())
-            st.rerun()
-        if b.button("Reject", disabled=not reason.strip() or f.status == "rejected"):
-            store.decide(c.id, "rejected", reviewer, reason=reason.strip())
-            st.rerun()
-        if d.button("Reopen", disabled=f.status in ("open",)):
-            store.decide(c.id, "reopened", reviewer)
-            st.rerun()
-        history = [x for x in store.decisions() if x["finding_id"] == c.id]
-        if history:
-            st.markdown("##### Decisions")
-            st.dataframe(pd.DataFrame(history)[["decided_at", "reviewer", "decision", "reason"]],
-                         hide_index=True, width="stretch")
+        if not todo:
+            st.success("Every flag of this group is decided.")
+        else:
+            group_actions(g, ticked)
 
-    calls = store.llm_calls(c.id)
+    history = [d for d in store.decisions() if d["finding_id"] in set(g.flag_ids)]
+    if history:
+        st.markdown("##### Decisions")
+        st.dataframe(pd.DataFrame(history)[["decided_at", "reviewer", "decision", "reason", "query_id", "finding_id"]],
+                     hide_index=True, width="stretch")
+    trace(g)
+
+
+def group_actions(g: Group, ticked: list[str]) -> None:
+    st.markdown("##### " + ("Note to the monitoring lead" if g.kind == "site" else "Query to the site"))
+    if not g.draft_query:
+        st.info("No query was drafted. You can still write one, or use Redraft." if HAS_KEY
+                else "No query was drafted. You can still write one.")
+    version = hashlib.sha1((g.draft_query + "|".join(g.query_covers)).encode()).hexdigest()[:8]  # a new draft resets the box
+    text = st.text_area("Draft (editable)", g.draft_query, height=220, key=f"q-{g.id}-{version}")
+    sendable = review.can_send(g, text, ticked)
+    if ticked and text.strip() and not sendable:
+        st.warning("The draft was written for a different selection of flags. Edit it"
+                   + (" or press Redraft" if HAS_KEY else "") + " before sending.")
+    st.caption(f"Applies to the {len(ticked)} ticked flags. Their records are attached to the query by code.")
+    a, b = st.columns(2)
+    if a.button("Send query", type="primary", disabled=not sendable, width="stretch",
+                help="Queues the query for export to the EDC system. Nothing is sent to the site."):
+        attempt(review.send_query, store, g.id, ticked, text, reviewer)
+        finish("Query queued for export.", g.id)
+    if g.error_type == "R4" and b.button("Record as deviation", disabled=not ticked, width="stretch",
+                                         help="Writes the ticked visits to the deviation log. No query."):
+        attempt(review.record, store, g.id, ticked, reviewer)
+        finish(f"{len(ticked)} visits recorded as deviations.", g.id)
+    reason = st.text_input("Reason (required to close)", key=f"reason-{g.id}")
+    if st.button("Close, no action", disabled=not ticked or not reason.strip(), width="stretch"):
+        attempt(review.close, store, g.id, ticked, reason, reviewer)
+        finish(f"{len(ticked)} flags closed.", g.id)
+    c, d = st.columns(2)
+    if c.button("Redraft", disabled=not HAS_KEY or not ticked, width="stretch",
+                help="One LLM call: writes the query again for the ticked flags."):
+        with st.spinner("Writing the query..."):
+            ws.redraft(ws.llm(), g.id, ticked)
+        st.rerun()
+    if d.button("Ask the LLM", disabled=not HAS_KEY, width="stretch",
+                help="Sends the undecided flags of this group to the LLM now, one or more calls."):
+        with st.spinner("The LLM is reading this group..."):
+            ws.ask_llm(ws.llm(), g.id)
+        for fid in g.flag_ids:          # ticks follow the new answers
+            st.session_state.pop(f"tick-{g.id}-{fid}", None)
+        st.rerun()
+
+
+def trace(g: Group) -> None:
+    calls = store.llm_calls(g.id)
     st.markdown("##### Trace")
     if not calls:
-        st.caption("No LLM call was made for this finding.")
+        st.caption("No LLM call is logged under this group.")
     for call in calls:
         label = (f"{call['step']} · {call['prompt_version']} · {call['model']} · "
                  f"{call['input_tokens']} in / {call['output_tokens']} out · {call['seconds']} s"
@@ -342,7 +510,7 @@ def page_sites() -> None:
     site_findings = [f for f in findings if f.candidate.level == "site"]
     flagged = {}
     for f in site_findings:
-        if f.status in ("open", "accepted"):
+        if f.status in ("open", "accepted"):   # not dismissed, dropped or closed
             flagged.setdefault(f.candidate.siteid, []).append(f.candidate.error_type)
     stat.insert(1, "Signals", stat["SITEID"].map(lambda s: ", ".join(sorted(flagged.get(s, [])))))
     for col in stat.columns:
@@ -373,36 +541,50 @@ def page_sites() -> None:
             "QUERIES_PER_100_FORMS": "Queries per 100 forms", "QUERY_RESPONSE_MEDIAN_DAYS": "Median query response (days)",
             "LATE_EDITS_PER_100_FORMS": "Edits >30 days after entry, per 100 forms"}), hide_index=True, width="stretch")
 
-    st.subheader("Site-level findings")
+    if "VISITS_CHECKED" in stat.columns:
+        st.subheader("Visits outside the protocol window")
+        cols = ["SITEID", "VISITS_CHECKED", "VISITS_OUT_OF_WINDOW", "VISITS_OUT_OF_WINDOW_SHARE", "SUBJECTS_OUT_OF_WINDOW"]
+        st.dataframe(stat[cols].rename(columns={
+            "SITEID": "Site", "VISITS_CHECKED": "Visits checked", "VISITS_OUT_OF_WINDOW": "Outside the window",
+            "VISITS_OUT_OF_WINDOW_SHARE": "Share outside", "SUBJECTS_OUT_OF_WINDOW": "Subjects affected"}),
+            hide_index=True, width="stretch",
+            column_config={"Share outside": st.column_config.NumberColumn(format="percent")})
+
+    st.subheader("Site-level flags")
     if not site_findings:
         st.caption("None.")
         return
-    df = findings_frame(site_findings)
-    event = st.dataframe(df.drop(columns=["ID", "Subject"]), hide_index=True, width="stretch",
-                         on_select="rerun", selection_mode="single-row", key=f"site-table-{st.session_state.get('nonce', 0)}")
+    df = pd.DataFrame([{"id": f.group_id, "Site": f.candidate.siteid, "Signal": type_name(f.candidate.error_type),
+                        "Status": "Decided" if f.status in DECIDED else "To decide", "Summary": f.candidate.summary}
+                       for f in site_findings])
+    event = st.dataframe(df.drop(columns="id"), hide_index=True, width="stretch", on_select="rerun",
+                         selection_mode="single-row", key=f"site-table-{st.session_state.get('nonce', 0)}",
+                         column_config={"Summary": st.column_config.TextColumn(width="large")})
     if event.selection.rows:
-        go("Finding detail", df.iloc[event.selection.rows[0]]["ID"])
+        group_id = df.iloc[event.selection.rows[0]]["id"]
+        if group_id:
+            go("Group", group_id=group_id)
+        st.caption("Decided in an earlier run. Find it in the Review queue under Decided.")
+
+
+def csv_table(rows: list[dict], label: str, filename: str) -> None:
+    if rows:
+        df = pd.DataFrame(rows)
+        st.dataframe(df, hide_index=True, width="stretch")
+        st.download_button(label, df.to_csv(index=False), filename, "text/csv", type="primary")
 
 
 def page_export() -> None:
     st.header("Export and audit trail")
-    accepted = [f for f in findings if f.status == "accepted"]
-    last = store.latest_decisions()
-    st.subheader(f"Queries queued for export ({len(accepted)})")
-    st.caption("Accepting a finding queues its query here. SiteSignal does not contact sites; the file is "
-               "loaded into the EDC system by the data manager.")
-    if accepted:
-        out = pd.DataFrame([{
-            "finding_id": f.candidate.id, "site": f.candidate.siteid, "subject": f.candidate.usubjid or "",
-            "check_type": f.candidate.error_type, "records": "; ".join(f.candidate.recids[:6]),
-            "query_text": f.draft_query, "approved_by": last.get(f.candidate.id, {}).get("reviewer", ""),
-            "approved_at": last.get(f.candidate.id, {}).get("decided_at", ""),
-        } for f in accepted])
-        st.dataframe(out, hide_index=True, width="stretch")
-        buf = io.StringIO()
-        out.to_csv(buf, index=False)
-        st.download_button("Download queries (CSV)", buf.getvalue(), "sitesignal_queries.csv", "text/csv",
-                           type="primary")
+    queries, deviations = review.query_rows(store), review.deviation_rows(store, snap)
+    st.caption("Only decisions made in this run are listed. Decisions carried over from an earlier snapshot were "
+               "exported with that run.")
+    st.subheader(f"Queries queued for export ({len(queries)})")
+    st.caption("SiteSignal does not contact sites; the data manager loads this file into the EDC system.")
+    csv_table(queries, "Download queries (CSV)", "sitesignal_queries.csv")
+    st.subheader(f"Deviation log ({len(deviations)})")
+    st.caption("Visits recorded as protocol deviations without a query.")
+    csv_table(deviations, "Download deviation log (CSV)", "sitesignal_deviations.csv")
     st.subheader("Reviewer decisions")
     d = store.decisions()
     st.dataframe(pd.DataFrame(d) if d else pd.DataFrame(columns=["decided_at", "reviewer", "decision"]),
@@ -415,8 +597,10 @@ def page_export() -> None:
     cols[2].metric("Output tokens", f"{usage['output_tokens']:,}")
     cols[3].metric("Failed calls", usage["failed_calls"])
     st.caption("Every call is stored with its model, prompt version, full input and full output; "
-               "open a finding to see its trace.")
+               "open a group to see its trace.")
 
 
-{"Study setup": page_setup, "Findings queue": page_queue, "Finding detail": page_detail,
+if "flash" in st.session_state:
+    st.toast(st.session_state.pop("flash"), icon=":material/check:")
+{"Study setup": page_setup, "Review queue": page_queue, "Review list": page_list, "Group": page_group,
  "Site overview": page_sites, "Export and audit trail": page_export}[page]()

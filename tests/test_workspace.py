@@ -99,3 +99,16 @@ def test_redraft_is_saved(study):
     new = ws.redraft(ReplayLLM({"redraft": [redrafted]}), g.id, [g.flag_ids[1]])
     assert ws.store.group(g.id) == new and new.query_covers == [g.flag_ids[1]]
     assert review.can_send(new, new.draft_query, [g.flag_ids[1]])
+
+
+def test_site_pattern_figures_are_there_after_a_restart(snap, tmp_path):
+    from sitesignal.citation import check_citations
+    from sitesignal.schemas import Citation
+    from tests.test_checks import _visit_pattern
+    _visit_pattern(snap, 10, 5)
+    del snap.tables["SITESTAT"]
+    snap.save(tmp_path / "case" / "data")
+    open_ws(tmp_path / "case", tmp_path / "run").run(None)
+    again = open_ws(tmp_path / "case", tmp_path / "run")
+    cite = [Citation(recid="SITE:701", field="VISITS_OUT_OF_WINDOW", value="45")]
+    assert check_citations(again.snap, cite) == []

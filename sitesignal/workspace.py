@@ -5,12 +5,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from sitesignal import pipeline
+from sitesignal.checks import site
 from sitesignal.checks.registry import builtin_checks, reference_protocol_checks
 from sitesignal.data.snapshot import Snapshot
 from sitesignal.llm import client, critic, judge
 from sitesignal.llm import propose_checks as step1
 from sitesignal.llm.client import LLM, AnthropicLLM
-from sitesignal.schemas import DECIDED, Check, Finding, Group
+from sitesignal.schemas import DECIDED, Candidate, Check, Finding, Group
 from sitesignal.store import Store, is_old_run
 
 CHARS_PER_TOKEN = 3.5          # rough, for the cost estimate only
@@ -21,6 +22,10 @@ def default_run_dir(snapshot_dir: Path | str) -> Path:
     """runs/<name>, or runs/<name>-v2 if runs/<name> was made before flags were grouped."""
     base = Path("runs") / Path(snapshot_dir).name
     return base.with_name(base.name + "-v2") if is_old_run(base / "sitesignal.db") else base
+
+
+def visit_flags(store: Store) -> list[Candidate]:
+    return [f.candidate for f in store.findings() if f.candidate.error_type == "R4"]
 
 
 class Preview(NamedTuple):
@@ -40,6 +45,7 @@ class Workspace:
         self.store = Store(self.run_dir / "sitesignal.db")
         self.store.set_meta(snapshot_dir=str(self.snapshot_dir), cut_date=self.snap.cut_date.strftime("%Y-%m-%d"))
         self.store.save_checks(builtin_checks())  # standard and site checks: on by default
+        site.rebuild_statistics(self.snap, self.store.checks(), visit_flags(self.store))
 
     def llm(self) -> LLM:
         return AnthropicLLM(log=self.store.log_llm_call)

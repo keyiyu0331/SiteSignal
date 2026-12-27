@@ -227,3 +227,12 @@ def visit_pattern(snap: Snapshot, checks: list[Check], r4: list[Candidate], chec
         table[col] = table["SITEID"].map(lambda s: stat.get(s, {}).get(col, ""))
     snap.invalidate()
     return out
+
+
+def rebuild_statistics(snap: Snapshot, checks: list[Check], r4: list[Candidate]) -> None:
+    """Fill SITESTAT for a stored run, without detecting again. `r4` are its visit-date flags."""
+    site_statistics(snap)
+    approved = [c for c in checks if c.status == "approved"]
+    for c in approved:
+        if c.error_type == "S6":
+            visit_pattern(snap, approved, r4, c)

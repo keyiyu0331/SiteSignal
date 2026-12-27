@@ -194,3 +194,15 @@ def deviation_rows(store: Store, snap: Snapshot) -> list[dict]:
                         "planned_date", "days_from_planned", "window_days")},
                     "method": d["method"], "approved_by": d["reviewer"], "approved_at": d["decided_at"]})
     return out
+
+
+def suggestion(group: Group, findings: list[Finding]) -> str:
+    """What the queue proposes for the group's undecided flags."""
+    if group.manual_review:
+        return "Manual review"
+    if group.explained_by == "rule":
+        return "Not reviewed by the LLM" if group.not_reviewed else "Rule-written"
+    todo = [f for f in undecided(findings) if f.status == "open"]
+    if any(f.answer == "ask" for f in todo):
+        return "Note to the monitoring lead" if group.kind == "site" else "Ask the site: 1 query"
+    return "Nothing to ask" if any(f.answer == "record" for f in todo) else "LLM suggests dismissing"

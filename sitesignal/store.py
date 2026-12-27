@@ -140,6 +140,9 @@ class Store:
             r = self.db.execute("SELECT body FROM results WHERE key=?", (key,)).fetchone()
         return json.loads(r["body"]) if r else None
 
+    def result_count(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM results").fetchone()[0]
+
     # -- flags the reviewer pulled out of a bulk line --------------------------------
     def separate(self, flag_ids: list[str], reviewer: str) -> None:
         with self.lock, self.db:
