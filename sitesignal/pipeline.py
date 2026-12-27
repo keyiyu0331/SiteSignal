@@ -194,6 +194,10 @@ def run(snap: Snapshot, checks: list[Check], store: Store, llm: LLM | None = Non
             status = {"rejected": "suppressed"}.get(decided[c.id]["decision"], decided[c.id]["decision"])
             out_findings.append(f.model_copy(update={"candidate": c, "group_id": "", "status": status}))
 
+    # A decided flag stays on record even if its check no longer raises it (for example, switched off).
+    out_findings += [f.model_copy(update={"group_id": ""}) for i in decided
+                     if i not in by_id and (f := store.finding(i))]
+
     out_groups, jobs = [], []
     for g in groups:
         fs = [rule_finding(by_id[i], g.id) for i in g.flag_ids]
