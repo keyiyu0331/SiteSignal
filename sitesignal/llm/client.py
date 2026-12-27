@@ -94,7 +94,7 @@ class ReplayLLM:
             parsed = user
         self.calls.append({"step": step, "prompt": prompt, "input": parsed, "ref": ref})
         out = self.script[step].pop(0)
-        if isinstance(out, Exception):
+        if isinstance(out, BaseException):   # KeyboardInterrupt too
             raise out
         if callable(out):
             out = out(parsed)

@@ -1,14 +1,13 @@
-"""Step 3: judge one candidate, explain it, and draft the query."""
+"""Step 3: judge the flags of one group, explain them, and draft one query."""
 from __future__ import annotations
 
 import json
 
 from sitesignal.data.snapshot import Snapshot
 from sitesignal.llm.client import LLM
-from sitesignal.schemas import ERROR_TYPES, Candidate, Check, Group, GroupJudgment, Judgment, QueryDraft
+from sitesignal.schemas import ERROR_TYPES, Candidate, Check, Group, GroupJudgment, QueryDraft
 
-PROMPT = "judge_v1"
-GROUP_PROMPT = "judge_v2"
+PROMPT = "judge_v2"
 REDRAFT_PROMPT = "redraft_v1"
 _HIDE = {"TABLE"}
 
@@ -22,34 +21,6 @@ def _records(snap: Snapshot, recids: list[str]) -> list[dict]:
     return out
 
 
-def build_input(snap: Snapshot, cand: Candidate, check: Check | None, previous_errors: list[str] | None = None) -> str:
-    payload = {
-        "check": {"type": ERROR_TYPES.get(cand.error_type, cand.error_type),
-                  "rule": check.rule if check else "",
-                  "protocol_quote": check.protocol_quote if check else ""},
-        "level": cand.level,
-        "subject": cand.usubjid, "site": cand.siteid,
-        "snapshot_date": snap.cut_date.strftime("%Y-%m-%d"),
-        "rule_summary": cand.summary,
-        "facts": cand.facts,
-        "records": _records(snap, cand.recids),
-        "context_records": _records(snap, cand.context_recids),
-    }
-    if previous_errors:
-        payload["previous_attempt_rejected"] = {
-            "reason": "The citation check could not confirm these citations. Cite only the "
-                      "records above, with values copied exactly.",
-            "problems": previous_errors,
-        }
-    return json.dumps(payload, indent=1)
-
-
-def judge(llm: LLM, snap: Snapshot, cand: Candidate, check: Check | None,
-          previous_errors: list[str] | None = None) -> Judgment:
-    return llm.call("judge", PROMPT, build_input(snap, cand, check, previous_errors), Judgment, ref=cand.id)
-
-
-# ------------------------------------------------------------------------------ groups
 def labels(group: Group) -> dict[str, str]:
     """Flag ID -> the short label the LLM sees (F1, F2, ...). Same in every step."""
     return {fid: f"F{i}" for i, fid in enumerate(group.flag_ids, 1)}
@@ -96,7 +67,7 @@ def build_group_input(snap: Snapshot, group: Group, cands: dict[str, Candidate],
 
 def judge_group(llm: LLM, snap: Snapshot, group: Group, cands: dict[str, Candidate], checks: dict[str, Check],
                 decided: list[dict], previous_errors: list[str] | None = None) -> GroupJudgment:
-    return llm.call("judge", GROUP_PROMPT, build_group_input(snap, group, cands, checks, decided, previous_errors),
+    return llm.call("judge", PROMPT, build_group_input(snap, group, cands, checks, decided, previous_errors),
                     GroupJudgment, ref=group.id)
 
 

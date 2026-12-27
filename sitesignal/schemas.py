@@ -57,23 +57,6 @@ class Citation(BaseModel):
     value: str
 
 
-class Judgment(BaseModel):
-    """Step 3 output."""
-
-    classification: Literal["issue", "not_issue", "uncertain"]
-    explanation: str
-    citations: list[Citation]
-    draft_query: str
-
-
-class CriticVerdict(BaseModel):
-    """Step 4 output."""
-
-    verdict: Literal["keep", "downgrade", "drop"]
-    reason: str
-    citations: list[Citation]
-
-
 class FlagAnswer(BaseModel):
     flag: str
     answer: Literal["ask", "record", "dismiss"]
@@ -108,16 +91,17 @@ class QueryDraft(BaseModel):
     citations: list[Citation]
 
 
+DECIDED = {"accepted", "recorded", "rejected", "suppressed"}   # a person decided the flag
+
+
 class Finding(BaseModel):
-    """A candidate after the LLM steps; what the reviewer sees."""
+    """One flag after the LLM steps. The text it shares with other flags is in its Group."""
 
     candidate: Candidate
-    classification: Literal["issue", "not_issue", "uncertain"] = "issue"
-    explanation: str = ""
-    citations: list[Citation] = Field(default_factory=list)
-    draft_query: str = ""
-    explained_by: Literal["llm", "rule"] = "rule"   # "rule" = fallback or LLM not run
-    manual_review: bool = False                      # citation check failed twice
+    group_id: str = ""                               # "" for a flag decided in an earlier run
+    answer: Literal["ask", "record", "dismiss"] | None = None   # None: no LLM answer
+    explained_by: Literal["llm", "rule"] = "rule"    # "rule" = fallback or LLM not run
+    manual_review: bool = False                      # the LLM's text failed the checks twice
     citation_errors: list[str] = Field(default_factory=list)
     critic_verdict: Literal["keep", "downgrade", "drop", "not_run", "rejected"] = "not_run"
     critic_reason: str = ""

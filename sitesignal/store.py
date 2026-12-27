@@ -155,8 +155,6 @@ class Store:
                             (finding_id, decision, reason, query_text, reviewer, _now(), query_id, method))
         if f:
             f.status = "open" if decision == "reopened" else decision
-            if decision == "accepted" and query_text:
-                f.draft_query = query_text
             self.save_finding(f)
 
     def import_decisions(self, previous: "Store") -> None:
