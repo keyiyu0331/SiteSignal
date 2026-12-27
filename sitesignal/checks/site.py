@@ -196,6 +196,9 @@ def visit_pattern(snap: Snapshot, checks: list[Check], r4: list[Candidate], chec
             visits = {str(v) for w in c.logic["windows"] for v in w["visits"]}
             anchored = set(sv.loc[sv["VISITNUM"] == str(c.logic.get("anchor_visit", 3)), "USUBJID"])
             checked |= sv["VISITNUM"].isin(visits) & sv["USUBJID"].isin(anchored)
+    # A stored flag may come from a check that was edited since: count only visits checked now.
+    visits_checked = set(sv.loc[checked, "RECID"])
+    r4 = [c for c in r4 if c.recids[0] in visits_checked]
     if not r4 or not checked.any():
         return []
     n = sv[checked].groupby("SITEID").size()

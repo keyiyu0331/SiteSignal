@@ -51,7 +51,7 @@ streamlit run app/streamlit_app.py
 # 4. Score the run against the answer key
 python -m eval.score --snapshot snapshots/m18_s1
 
-pytest          # 142 tests, no network needed for the LLM steps
+pytest          # 144 tests, no network needed for the LLM steps
 ```
 
 The first run downloads the pilot data (about 20 MB) from the public CDISC repository, pinned to one commit.
@@ -94,13 +94,13 @@ Runs made before this change are kept but not shown. New results go to `runs/<ca
 
 | Item | State |
 |---|---|
-| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 142 passed) |
+| Data layer, injection, detection, pipeline, store, app, scoring | Built and tested (`pytest`: 144 passed) |
 | Group review | Built and tested with scripted LLM answers and on the rules. **Not run against the live API yet** |
 | Rules-only run on three development cases | Run and scored; results below |
 | Reviewer app | Driven end to end in a browser (load checks, run, record in bulk, change a query, send, export) without a key |
 | LLM steps (1, 3, 4) against the live API | First live runs done on two development cases (2026-12-26); results below. They were made **before grouping**, with version 1 of the step 3 and 4 prompts. One run per case, so run-to-run variation is not measured yet. |
 
-Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). They show a month 18 run without a key, so all text on them is written by rules, not by the LLM. The screens of the first live run are kept in [`docs/screenshots/before_grouping/`](docs/screenshots/before_grouping).
+Screenshots of the app are in [`docs/screenshots/`](docs/screenshots). They show a month 18 run without a key, so all text on them is written by rules, not by the LLM. Older screens are kept in [`docs/screenshots/before_grouping/`](docs/screenshots/before_grouping): 1 to 3b from the first live run, 4 and 5 from an earlier run without the LLM.
 
 Rules only (no LLM), three development cases, the same before and after grouping. They form 107, 170 and 231 groups (the clean control was not grouped). Every finding counts as reported, because nothing has judged it yet:
 

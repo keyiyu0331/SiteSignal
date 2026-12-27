@@ -112,3 +112,18 @@ def test_site_pattern_figures_are_there_after_a_restart(snap, tmp_path):
     again = open_ws(tmp_path / "case", tmp_path / "run")
     cite = [Citation(recid="SITE:701", field="VISITS_OUT_OF_WINDOW", value="45")]
     assert check_citations(again.snap, cite) == []
+
+
+def test_a_run_opens_after_its_window_check_was_narrowed(snap, tmp_path):
+    from tests.test_checks import _visit_pattern
+    _visit_pattern(snap, 10, 5)
+    del snap.tables["SITESTAT"]
+    snap.save(tmp_path / "case" / "data")
+    ws = open_ws(tmp_path / "case", tmp_path / "run")
+    ws.run(None)
+    [check] = [c for c in ws.store.checks() if c.error_type == "R4" and c.status == "approved"]
+    windows = [{**w, "visits": [4] if 4 in w["visits"] or "4" in w["visits"] else []} for w in check.logic["windows"]]
+    ws.store.save_checks([check.model_copy(update={"logic": {**check.logic, "windows": windows}})])
+    again = open_ws(tmp_path / "case", tmp_path / "run")
+    rec = again.snap.record("SITE:701")
+    assert int(rec["VISITS_OUT_OF_WINDOW"]) <= int(rec["VISITS_CHECKED"]) == 10

@@ -454,7 +454,9 @@ def group_actions(g: Group, ticked: list[str]) -> None:
     if not g.draft_query:
         st.info("No query was drafted. You can still write one, or use Redraft." if HAS_KEY
                 else "No query was drafted. You can still write one.")
-    version = hashlib.sha1((g.draft_query + "|".join(g.query_covers)).encode()).hexdigest()[:8]  # a new draft resets the box
+    # A new draft or a decision empties the boxes: text written for some flags must not reach the others.
+    left = [f.candidate.id for f in undecided(review.flags_by_group(store).get(g.id, []))]
+    version = hashlib.sha1(repr((g.draft_query, g.query_covers, left)).encode()).hexdigest()[:8]
     text = st.text_area("Draft (editable)", g.draft_query, height=220, key=f"q-{g.id}-{version}")
     sendable = review.can_send(g, text, ticked)
     if ticked and text.strip() and not sendable:
@@ -470,7 +472,7 @@ def group_actions(g: Group, ticked: list[str]) -> None:
                                          help="Writes the ticked visits to the deviation log. No query."):
         attempt(review.record, store, g.id, ticked, reviewer)
         finish(f"{len(ticked)} visits recorded as deviations.", g.id)
-    reason = st.text_input("Reason (required to close)", key=f"reason-{g.id}")
+    reason = st.text_input("Reason (required to close)", key=f"reason-{g.id}-{version}")
     if st.button("Close, no action", disabled=not ticked or not reason.strip(), width="stretch"):
         attempt(review.close, store, g.id, ticked, reason, reviewer)
         finish(f"{len(ticked)} flags closed.", g.id)

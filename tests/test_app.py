@@ -95,3 +95,18 @@ def test_send_query_appears_in_the_export(app, study):  # noqa: F811
 def test_old_run_message_is_shown(app):
     old_run(Path("runs/tiny"))
     assert "earlier version" in text(app("Study setup"))
+
+
+def test_text_boxes_are_reset_after_a_partial_decision(app, study):  # noqa: F811
+    ws = open_ws(study)
+    ws.run(None)
+    at = app("Group", group_id=ws.store.groups()[0].id)
+    ok(at.checkbox[0].uncheck().run())
+    ok(at.text_area[0].set_value("About one visit only.").run())
+    reason = next(t for t in at.text_input if t.label.startswith("Reason"))
+    ok(reason.set_value("Reason for one visit.").run())
+    ok(button(at, "Send query").click().run())
+    ok(at.checkbox[0].check().run())                         # the flag that is left
+    assert at.text_area[0].value != "About one visit only."
+    assert next(t for t in at.text_input if t.label.startswith("Reason")).value == ""
+    assert button(at, "Send query").disabled and button(at, "Close, no action").disabled

@@ -4,7 +4,7 @@ Written as a handoff for whoever picks this up next (a person or a coding assist
 
 ## Where things stand
 
-- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 142 passed).
+- Built and tested: data layer, error injection, detection, grouping, pipeline, store, reviewer app, scoring (`pytest`: 144 passed).
 - **Flags are now reviewed in groups (2026-12-27). This has not been run against the live API.** The comparison below is the next thing to do.
 - **First live runs done (2026-12-26)** on month 18 seed 1 and month 24 seed 2: no failed calls, fallback rate 0, no unconfirmed citations, 16 of 17 found, 0 false alarms in both. They were made before grouping. Results are in the README; the one prompt change is in `docs/llm_configuration.md`.
 - `AnthropicLLM.call` needed no change. The first run stopped in detection on a proposed check for a column that does not exist; fixed in `validate_logic` and in the step 1 prompt.
