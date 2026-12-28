@@ -173,3 +173,16 @@ Status: **open** unless marked otherwise.
 - Assumed: kept as it is. Only visit dates can be closed in bulk.
 - If different: a third bulk line where a person reads the LLM's reasons and closes them together.
   That widens bulk closing to a safety-relevant check, so it needs a decision from outside.
+
+**Q23. Nothing measures how well the protocol text is taken out of the PDF.**
+- What was found: a PDF library turns pages 153 to 250 of the public study report into plain
+  text, and step 1 reads only that text. The quote check compares the LLM's quote with this text,
+  not with the PDF, so a badly extracted sentence would pass. Tables, such as the visit schedule,
+  can come out in a jumbled order. The page numbers are fixed for this one document, and a scanned
+  PDF would not work.
+- Assumed: good enough for this protocol. The three hand-written protocol sentences are found in
+  the extracted text, and the person who approves a check is expected to compare it with the
+  protocol itself.
+- If different: show the PDF page next to each proposed check in the app; or give the LLM the PDF
+  directly; or compare a sample of extracted pages with the PDF by hand and report the error rate.
+  How do sponsors hand over a protocol in practice: PDF, Word, or a structured format?

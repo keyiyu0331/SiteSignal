@@ -473,7 +473,7 @@ late visits). Nobody knows if they are real, so they are left out of the score (
 | `README.md` | Overview, how to run, all results |
 | `docs/design.md` | This document |
 | `docs/llm_configuration.md` | Model, settings, prompts, guarantees with test names, prompt change log |
-| `docs/open_questions.md` | 22 questions for the CTO, each with what was assumed |
+| `docs/open_questions.md` | 23 questions for the CTO, each with what was assumed |
 | `docs/next_steps.md` | Handoff note: what is done, what comes next |
 | `docs/superpowers/specs/2026-12-27-group-flags-design.md` | The detailed design of group review |
 | `docs/superpowers/plans/2026-12-27-group-flags.md` | The task list that design was built from |
@@ -500,7 +500,7 @@ What these runs do **not** show:
 ## 8. Known limits
 
 - The protocol text is taken from a PDF by a library and its quality is not measured. Page
-  numbers are fixed for this one document, and a scanned PDF would not work.
+  numbers are fixed for this one document, and a scanned PDF would not work (Q23).
 - A rule about one lab test or vital sign cannot be proposed by the LLM as a check (Q15).
 - Step 1 proposes a different list of checks on each run (Q14).
 - S3, S4 and S5 run on simulated data.
