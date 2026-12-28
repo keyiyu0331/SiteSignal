@@ -95,8 +95,14 @@ The 18 check types have short codes. R means one record, S means a whole site.
 | S5 | Site changes many values long after entry (simulated data) | built in | |
 | S6 | Late visits cluster at one site | built in | |
 
-"From the protocol" means the rule differs per study, so the LLM proposes it in step 1. Checks the
-LLM proposes that fit none of these types get codes P1, P2 and so on.
+"From the protocol" means the rule differs per study, so the LLM proposes it in step 1.
+
+These 18 codes are **labels**, not a limit on what runs. They exist so that flags can be sorted and
+scored. What limits step 1 is something else: the three check types code knows how to run (see
+step 1). The LLM may propose any number of checks. Code gives each one a label: a visit-window
+check is R4, a prohibited-medication check is R6, an age range is R5, and any other range check
+gets P1, P2 and so on. So a run can have several R6 checks, for example one per drug class with its
+own washout time, and some P checks.
 
 ## 4. The workflow, step by step
 
@@ -124,7 +130,9 @@ whose names resemble a forbidden drug.
 Files: `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v2.md`,
 `sitesignal/data/protocol_text.py`, `sitesignal/checks/protocol.py`.
 
-1. Code extracts the protocol text from the public study report (about 40,000 tokens).
+1. Code extracts the protocol text from the public study report with a PDF library (`pypdf`):
+   pages 153 to 250, with the page footers removed. The result is plain text, about 40,000 tokens.
+   The LLM never sees the PDF itself.
 2. The LLM reads it and returns a list of checks. For each: a title, the rule in one sentence, the
    exact protocol sentence it comes from, and **settings** for one of three fixed check types:
 
@@ -139,6 +147,17 @@ Files: `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v2.md`,
    (`quote_in_protocol`), and the settings must be able to run on this data (`validate_logic`).
 4. A person approves or rejects each check on the **Study setup** page. A proposal that failed
    step 3 cannot be approved.
+
+What keeps a wrong check from running, in order: the LLM's answer must fit a fixed form, so the
+check type can only be one of the four names above; only three of them have code behind them;
+`validate_logic` refuses settings that cannot run; a person must approve; and `run_checks` runs
+approved checks only. The prompt asks for few, certain checks but sets no number.
+
+How good is the extracted text? This is checked only indirectly. The quote check compares the LLM
+with the extracted text, not the extracted text with the PDF. The three hand-written protocol
+quotes are found in it. No test measures extraction quality, and a table such as the visit
+schedule may come out of the PDF in a jumbled order. The person approving a check is the one who
+compares it with the real protocol.
 
 **Choice: the LLM fills in settings; it never writes code.** A person can read "AGE at least 50"
 and check it against the quote. Nobody can safely review generated code at this speed. The cost: a
@@ -480,6 +499,8 @@ What these runs do **not** show:
 
 ## 8. Known limits
 
+- The protocol text is taken from a PDF by a library and its quality is not measured. Page
+  numbers are fixed for this one document, and a scanned PDF would not work.
 - A rule about one lab test or vital sign cannot be proposed by the LLM as a check (Q15).
 - Step 1 proposes a different list of checks on each run (Q14).
 - S3, S4 and S5 run on simulated data.
