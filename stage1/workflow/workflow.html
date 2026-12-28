@@ -14,63 +14,79 @@ h1{font-size:24px;margin:0 0 2px}
 .phase{border:1.5px dashed var(--line);border-radius:12px;padding:14px 16px 16px;margin-bottom:16px}
 .phase>h2{font-size:14px;margin:0 0 12px;color:var(--mute);text-transform:uppercase;letter-spacing:.6px}
 .row{display:flex;align-items:stretch;gap:0}
-.box{flex:1;border:1.5px solid;border-radius:10px;padding:10px 12px;min-width:0}
+.box{flex:1;border:1.5px solid;border-radius:10px;padding:10px 12px;min-width:0;display:flex;flex-direction:column}
 .box h3{font-size:15px;margin:0 0 5px}
 .box .who{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px}
 .box ul{margin:0;padding-left:17px;font-size:13.5px}
 .box p{margin:0;font-size:13.5px}
+.box .file{margin-top:auto;padding-top:8px;font:11.5px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--mute);overflow-wrap:anywhere}
 .io{background:var(--io);border-color:var(--line)}.io .who{color:var(--mute)}
 .llm{background:var(--llm-soft);border-color:var(--llm)}.llm .who{color:var(--llm)}
 .code{background:var(--code-soft);border-color:var(--code)}.code .who{color:var(--code)}
 .human{background:var(--human-soft);border-color:var(--human)}.human .who{color:var(--human)}
-.arrow{flex:0 0 38px;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mute)}
-.side{display:flex;gap:0;margin-top:8px;font-size:13px;color:var(--mute)}
-.side div{flex:1;padding:0 12px}.side .gap{flex:0 0 38px;padding:0}
-.side b{color:var(--ink)}
+.arrow{flex:0 0 34px;display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--mute)}
+.stack{flex:2.2;display:flex;flex-direction:column;gap:8px;min-width:0}
 .loop{margin-top:10px;font-size:13.5px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+.loop b{color:var(--ink)}
 </style>
 </head>
 <body>
 <h1>SiteSignal workflow: from protocol and trial data to reviewed site queries</h1>
-<p class="sub">Code does everything that has an exact answer. The LLM does language and judgment. A person makes every decision that reaches a site.</p>
+<p class="sub">Code does everything that has an exact answer. The LLM does language and judgment. A person decides every flag. Updated for the Stage 2 product; file names show where each step lives.</p>
 <div class="legend">
   <span><span class="key" style="background:var(--io);border-color:var(--line)"></span>Input / output</span>
   <span><span class="key" style="background:var(--llm-soft);border-color:var(--llm)"></span>LLM step</span>
-  <span><span class="key" style="background:var(--code-soft);border-color:var(--code)"></span>Deterministic code (no LLM)</span>
+  <span><span class="key" style="background:var(--code-soft);border-color:var(--code)"></span>Code (no LLM)</span>
   <span><span class="key" style="background:var(--human-soft);border-color:var(--human)"></span>Human checkpoint</span>
 </div>
 
 <div class="phase">
   <h2>A · Study setup (once per study)</h2>
   <div class="row">
-    <div class="box io"><div class="who">Input</div><h3>Study protocol</h3><p>Eligibility criteria, dosing rules, schedule of visits (PDF)</p></div>
+    <div class="box io"><div class="who">Input</div><h3>Study protocol</h3><p>Eligibility criteria, visit schedule, prohibited medication (text taken from the PDF)</p><div class="file">data/protocol_text.py</div></div>
     <div class="arrow">→</div>
-    <div class="box llm"><div class="who">Step 1 · LLM</div><h3>Propose study-specific checks</h3><ul><li>Reads the protocol</li><li>Writes each check as structured logic</li><li>Quotes the protocol text it came from</li><li>Marks what the protocol leaves unstated</li></ul></div>
+    <div class="box llm"><div class="who">Step 1 · LLM</div><h3>Propose study checks</h3><ul><li>Reads the protocol</li><li>Writes each check as settings for one of three fixed check types, never as code</li><li>Quotes the protocol sentence it comes from</li></ul><div class="file">llm/propose_checks.py<br>prompts/propose_checks_v2.md</div></div>
     <div class="arrow">→</div>
-    <div class="box human"><div class="who">Human checkpoint 1</div><h3>Approve, edit, or reject each check</h3><p>The data manager sees rule, source quote, and logic side by side. Only approved checks run.</p></div>
+    <div class="box code"><div class="who">Step 1b · Code</div><h3>Verify each proposal</h3><ul><li>Is the quote really in the protocol?</li><li>Can the check run on this data?</li></ul><p>A proposal that fails cannot be approved.</p><div class="file">data/protocol_text.py<br>checks/protocol.py</div></div>
     <div class="arrow">→</div>
-    <div class="box io"><div class="who">Output</div><h3>Approved check set</h3><p>Versioned and stored with who approved it and when</p></div>
+    <div class="box human"><div class="who">Human checkpoint 1</div><h3>Approve or reject each check</h3><p>Rule, protocol quote and settings are shown side by side. Only approved checks run.</p><div class="file">app: Study setup</div></div>
+    <div class="arrow">→</div>
+    <div class="box io"><div class="who">Output</div><h3>Check set</h3><ul><li>Approved protocol checks</li><li>9 standard checks and 6 site checks that hold for any study</li></ul><div class="file">checks/registry.py · store.py</div></div>
   </div>
 </div>
 
 <div class="phase">
-  <h2>B · Every data refresh (rolling snapshots while the study is running)</h2>
+  <h2>B · Every data refresh: automatic steps</h2>
   <div class="row">
-    <div class="box io"><div class="who">Input</div><h3>Data snapshot</h3><ul><li>Clinical forms: adverse events, medications, dosing, labs, vital signs, visits, disposition</li><li>Operational data: entry times, query log, audit trail</li></ul></div>
+    <div class="box io"><div class="who">Input</div><h3>Data snapshot</h3><ul><li>Clinical forms: visits, adverse events, medication, dosing, labs, vital signs</li><li>Operational data: entry times, queries, audit trail</li></ul><div class="file">data/snapshot.py</div></div>
     <div class="arrow">→</div>
-    <div class="box code"><div class="who">Step 2 · Code</div><h3>Detect candidates</h3><ul><li>Approved study checks</li><li>Standard cross-form checks</li><li>Site-level statistics (event rates, variance, digit preference, entry delay, query rate, late edits)</li></ul></div>
+    <div class="box code"><div class="who">Step 2 · Code</div><h3>Detect flags</h3><p>Every approved check runs. One flag = one record that breaks a rule, with the numbers code computed.</p><div class="file">checks/standard.py<br>checks/protocol.py<br>checks/site.py</div></div>
     <div class="arrow">→</div>
-    <div class="box llm"><div class="who">Step 3 · LLM</div><h3>Judge, explain, draft</h3><ul><li>Classifies free text (drug names, indications, event terms)</li><li>Merges duplicates, ranks by risk</li><li>Explains each finding, citing record IDs</li><li>Drafts the site query</li></ul></div>
+    <div class="box code"><div class="who">Step 2b · Code</div><h3>Group flags</h3><p>One group per patient and check type. Small visit deviations (at most 2 days) form one study-wide list that skips the LLM.</p><div class="file">grouping.py</div></div>
     <div class="arrow">→</div>
-    <div class="box code"><div class="who">Step 3b · Code</div><h3>Citation check</h3><p>Every cited record must exist in the data with the stated values. If not: one retry of Step 3, then a rule-written fallback marked for manual review.</p></div>
+    <div class="box llm"><div class="who">Step 3 · LLM</div><h3>Judge, explain, draft</h3><ul><li>Each flag: ask, record or dismiss</li><li>One explanation per group, citing records</li><li>One draft query for the "ask" flags</li></ul><div class="file">llm/judge.py<br>prompts/judge_v2.md</div></div>
     <div class="arrow">→</div>
-    <div class="box llm"><div class="who">Step 4 · LLM</div><h3>Critic pass</h3><p>Tries to refute each finding from the subject's other records. Drops or downgrades what it can explain. One pass; a refutation that cannot be verified keeps the finding.</p></div>
+    <div class="box code"><div class="who">Step 3b · Code</div><h3>Citation check</h3><p>Every cited record must exist with the stated value. If not: one retry, then rule-written text marked for manual review.</p><div class="file">citation.py</div></div>
     <div class="arrow">→</div>
-    <div class="box human"><div class="who">Human checkpoint 2</div><h3>Review queue</h3><p>The reviewer accepts, edits, or rejects each finding and its draft query. Dropped findings stay visible and can be restored.</p></div>
+    <div class="box llm"><div class="who">Step 4 · LLM</div><h3>Critic pass</h3><p>Tries to refute each "ask" flag from the patient's other records. A drop needs a cited record that code confirms. The query is rewritten for the flags that stay.</p><div class="file">llm/critic.py<br>prompts/critic_v2.md<br>and redraft_v1.md</div></div>
     <div class="arrow">→</div>
-    <div class="box io"><div class="who">Output</div><h3>Results</h3><ul><li>Queries to sites (accepted only)</li><li>Site risk summary</li><li>Audit log of every step</li></ul></div>
+    <div class="box io"><div class="who">Output</div><h3>Review queue</h3><p>Every flag, in a group, with a suggestion. Nothing is decided yet.</p><div class="file">pipeline.py · store.py</div></div>
   </div>
-  <div class="loop"><b style="color:var(--ink)">Feedback:</b> a rejection is stored with its reason, so the same pattern is not raised again for that subject on the next refresh. The LLM never computes a number, never changes data, and never contacts a site.<br><b style="color:var(--ink)">Data in this project:</b> the public CDISC pilot study cut by date, with injected raw-style errors. Its operational data is simulated, because no public dataset includes it.</div>
+</div>
+
+<div class="phase">
+  <h2>C · Every data refresh: review by a person (human checkpoint 2)</h2>
+  <div class="row">
+    <div class="box io" style="flex:1.1"><div class="who">Input</div><h3>Review queue</h3><p>Groups sorted by priority. The suggestion shows what the LLM steps ended with.</p><div class="file">app: Review queue</div></div>
+    <div class="arrow">→</div>
+    <div class="stack">
+      <div class="box human"><div class="who">One approval for a whole list · visit dates only</div><h3>Record as protocol deviations</h3><p>Small visit deviations, and late visits where the LLM steps found nothing to ask. Each visit is listed with its reason and can be pulled out.</p><div class="file">review.py (bulk_line, record_line) · app: Review list</div></div>
+      <div class="box human"><div class="who">Opened one by one · everything else</div><h3>Send the query, record, or close with a reason</h3><p>The reviewer edits the query, chooses which flags it covers, and can ask the LLM again. Site signals become a note to the monitoring lead.</p><div class="file">review.py (send_query, record, close) · app: Group</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box io" style="flex:1.1"><div class="who">Output</div><h3>Results</h3><ul><li>Queries to sites (sent by a person only)</li><li>Deviation log</li><li>Site overview</li><li>Audit trail: every decision and every LLM call</li></ul><div class="file">app: Export and audit trail</div></div>
+  </div>
+  <div class="loop"><b>Next refresh:</b> decisions carry over, so a decided flag is not raised again and costs no LLM call. A group that did not change reuses its saved LLM answer.<br><b>Always true:</b> the LLM never computes a number, never chooses which records are flagged, never changes data and never contacts a site. A flag the LLM dismisses still needs a person's decision.<br><b>Data in this project:</b> the public CDISC pilot study cut by date, with seeded errors and an answer key (<span style="font-family:ui-monospace,Menlo,monospace;font-size:12px">data/inject.py</span>, scored by <span style="font-family:ui-monospace,Menlo,monospace;font-size:12px">eval/score.py</span>). Operational data is simulated, because no public dataset includes it.</div>
 </div>
 </body>
 </html>

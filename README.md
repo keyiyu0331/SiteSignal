@@ -8,12 +8,14 @@ Entry for the HopeAI challenge, **Data monitoring** track. Author: Keyi Yu.
 
 Code does everything that has an exact answer (date logic, cross-form checks, site statistics). The LLM does language and judgment: it proposes study-specific checks from the protocol, classifies free text, explains findings, and drafts queries. A code step confirms that every record the LLM cites exists. A second LLM pass tries to refute each finding. Related flags are reviewed as one group, so every flag can end with a decision. A person approves the checks before they run and approves every query before it reaches a site.
 
+A full explanation of the workflow, every file and the design choices is in [`docs/design.md`](docs/design.md).
+
 ## Stage 1 deliverables
 
 | # | Deliverable | File |
 |---|---|---|
 | 1 | Problem definition and design logic (one page) | [`stage1/1_problem_definition.pdf`](stage1/1_problem_definition.pdf) |
-| 2 | Workflow diagram | [`stage1/workflow/workflow.png`](stage1/workflow/workflow.png) |
+| 2 | Workflow diagram | [`stage1/workflow/workflow.png`](stage1/workflow/workflow.png), updated for the Stage 2 product on 2026-12-28. The diagram as submitted at Stage 1 is [`workflow_stage1_submitted.png`](stage1/workflow/workflow_stage1_submitted.png) |
 | 3 | Product mockup (clickable, open in a browser) | [`stage1/mockup/index.html`](stage1/mockup/index.html), screenshots in [`stage1/mockup/screenshots/`](stage1/mockup/screenshots) |
 | 4 | Evaluation plan | [`stage1/4_evaluation_plan.pdf`](stage1/4_evaluation_plan.pdf) |
 
