@@ -42,7 +42,7 @@ Failure handling: if an answer fails the citation check, or does not give each f
 | 4 | `prompts/critic_v2.md` | `GroupCritique` in `sitesignal/schemas.py` | JSON: the "ask" flags, their records, the subject's other records (or all site statistics) |
 | 4b | `prompts/redraft_v1.md` | `QueryDraft` in `sitesignal/schemas.py` | JSON: the remaining flags and their records |
 
-Step 1 returns logic from a fixed vocabulary (`value_range`, `visit_window`, `prohibited_medication`, or `not_executable`), never code. Code checks that the quoted protocol text appears in the protocol and that the logic can run; a proposal that fails either check cannot be approved without an edit.
+Step 1 returns logic from a fixed vocabulary (`value_range`, `visit_window`, `prohibited_medication`, or `not_executable`), never code. Code checks that the quoted protocol text appears in the protocol and that the logic can run; a proposal whose logic cannot run cannot be approved without an edit. A proposal whose quote is not found is shown with a red warning; a person can still approve it in the app, and the scripted reviewer used for test runs does not.
 
 ### What the code guarantees
 

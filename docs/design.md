@@ -145,8 +145,11 @@ Files: `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v2.md`,
 
 3. Code verifies each proposal: the quoted sentence must really be in the protocol
    (`quote_in_protocol`), and the settings must be able to run on this data (`validate_logic`).
-4. A person approves or rejects each check on the **Study setup** page. A proposal that failed
-   step 3 cannot be approved.
+4. A person approves or rejects each check on the **Study setup** page. If the settings cannot
+   run, the Approve button is switched off until the settings are edited. If the quote was not
+   found, the check shows a red "Quote NOT found in protocol" label and a warning, but the person
+   can still approve it. (The scripted reviewer used in test runs is stricter: it approves only
+   checks whose quote was found.)
 
 What keeps a wrong check from running, in order: the LLM's answer must fit a fixed form, so the
 check type can only be one of the four names above; only three of them have code behind them;

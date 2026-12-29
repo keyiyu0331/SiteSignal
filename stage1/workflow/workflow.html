@@ -47,7 +47,7 @@ h1{font-size:24px;margin:0 0 2px}
     <div class="arrow">→</div>
     <div class="box llm"><div class="who">Step 1 · LLM</div><h3>Propose study checks</h3><ul><li>Reads the protocol</li><li>Writes each check as settings for one of three fixed check types, never as code</li><li>Quotes the protocol sentence it comes from</li></ul><div class="file">llm/propose_checks.py<br>prompts/propose_checks_v2.md</div></div>
     <div class="arrow">→</div>
-    <div class="box code"><div class="who">Step 1b · Code</div><h3>Verify each proposal</h3><ul><li>Is the quote really in the protocol?</li><li>Can the check run on this data?</li></ul><p>A proposal that fails cannot be approved.</p><div class="file">data/protocol_text.py<br>checks/protocol.py</div></div>
+    <div class="box code"><div class="who">Step 1b · Code</div><h3>Verify each proposal</h3><ul><li>Is the quote really in the protocol?</li><li>Can the check run on this data?</li></ul><p>Settings that cannot run block approval. A quote that is not found is shown as a red warning.</p><div class="file">data/protocol_text.py<br>checks/protocol.py</div></div>
     <div class="arrow">→</div>
     <div class="box human"><div class="who">Human checkpoint 1</div><h3>Approve or reject each check</h3><p>Rule, protocol quote and settings are shown side by side. Only approved checks run.</p><div class="file">app: Study setup</div></div>
     <div class="arrow">→</div>
