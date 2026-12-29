@@ -149,7 +149,9 @@ Files: `sitesignal/llm/propose_checks.py`, `prompts/propose_checks_v2.md`,
    run, the Approve button is switched off until the settings are edited. If the quote was not
    found, the check shows a red "Quote NOT found in protocol" label and a warning, but the person
    can still approve it. (The scripted reviewer used in test runs is stricter: it approves only
-   checks whose quote was found.)
+   checks whose quote was found.) This is kept on purpose (decided by the author, 2026-12-29):
+   the text taken from the PDF may be imperfect (Q23), so a real protocol sentence can fail the
+   quote check, and the person who has read the protocol must be able to overrule it.
 
 What keeps a wrong check from running, in order: the LLM's answer must fit a fixed form, so the
 check type can only be one of the four names above; only three of them have code behind them;
